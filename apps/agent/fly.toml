@@ -1,0 +1,31 @@
+# Fly.io: run from the repo root so the Docker build sees the workspace.
+#   fly launch --no-deploy --config apps/agent/fly.toml
+#   fly secrets set AGENT_SECRET_KEY=... ADMIN_SECRET_KEY=... MM_SECRET_KEY=... \
+#     ATTACKER_PUBLIC_KEY=... ANTHROPIC_API_KEY=... DATABASE_URL=... ADMIN_TOKEN=...
+#   fly secrets set CORS_ORIGIN=https://<your-web-domain>
+#   fly deploy --config apps/agent/fly.toml --dockerfile apps/agent/Dockerfile
+app = "par-agent"
+primary_region = "iad"
+
+[env]
+  AGENT_MODE = "live"
+  PORT = "8787"
+  DEMO_CONTROLS = "1"
+
+[http_service]
+  internal_port = 8787
+  force_https = true
+  # One agent per deployment: it must keep ticking, so never scale to zero.
+  auto_stop_machines = "off"
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "30s"
+    method = "GET"
+    path = "/health"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

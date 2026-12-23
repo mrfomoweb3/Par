@@ -1,5 +1,6 @@
-# Local stack: Postgres for the agent's history. Run the agent and web with pnpm.
-#   docker compose -f infra/docker-compose.yml up -d
+# Local stack: Postgres + the agent. The web app runs with pnpm (or Vercel).
+#   docker compose -f infra/docker-compose.yml up -d            # both
+#   docker compose -f infra/docker-compose.yml up -d postgres   # just the database,
 #   DATABASE_URL=postgres://par:par@localhost:5432/par pnpm --filter @par/agent dev
 services:
   postgres:
@@ -17,5 +18,17 @@ services:
       test: ["CMD-SHELL", "pg_isready -U par"]
       interval: 5s
       retries: 10
+  agent:
+    build:
+      context: ..
+      dockerfile: apps/agent/Dockerfile
+    env_file: ../.env
+    environment:
+      DATABASE_URL: postgres://par:par@postgres:5432/par
+    ports:
+      - "8787:8787"
+    depends_on:
+      postgres:
+        condition: service_healthy
 volumes:
   par-pg:
