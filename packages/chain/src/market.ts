@@ -3,7 +3,9 @@
  * admin API. Everything here moves **testnet mocks** only.
  */
 import { Keypair, xdr } from "@stellar/stellar-sdk";
-import { Chain, invoke, loadDeployed, sv, type Deployed, type InvokeResult } from "@par/chain";
+import { Chain, invoke, type InvokeResult } from "./invoke.js";
+import { loadDeployed, type Deployed } from "./config.js";
+import { sv } from "./scval.js";
 import { ORACLES, POOLS, TESTNET_ASSETS } from "@par/shared";
 
 export interface Market {

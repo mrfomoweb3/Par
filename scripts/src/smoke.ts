@@ -7,8 +7,8 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { Chain, Ed25519Signer, explorerTx, invoke, loadDeployed, parseEnvFile, sv } from "@par/chain";
 import { SECRETS_FILE, log, readDeployed } from "./lib.js";
-import { decodeRules } from "./hire.js";
-import { market, poolId, setPrice, tokenId } from "./market.js";
+import { decodeRules } from "@par/chain";
+import { market, poolId, setPrice, tokenId } from "@par/chain";
 
 async function main(): Promise<void> {
   const secrets = parseEnvFile(SECRETS_FILE);

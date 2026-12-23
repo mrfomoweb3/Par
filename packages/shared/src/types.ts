@@ -47,6 +47,8 @@ export interface AssetState {
   pool: PoolState | null;
   yieldApr: number | null;
   yieldUtilization: number | null;
+  /** Free liquidity in the yield reserve (units), i.e. what can be withdrawn now. */
+  yieldAvailable: number | null;
   risk: RiskScore;
   testnetMock: boolean;
 }

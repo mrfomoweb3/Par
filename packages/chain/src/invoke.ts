@@ -18,6 +18,21 @@ import { decodeContractError, type DecodedError } from "@par/shared";
 import { preorder } from "./scval.js";
 import { CANONICAL } from "./config.js";
 
+/** Retries transient RPC failures (rate limits, dropped connections) with backoff. */
+export async function withRetry<T>(f: () => Promise<T>, attempts = 4, baseMs = 600): Promise<T> {
+  let last: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await f();
+    } catch (e) {
+      last = e;
+      if (e instanceof ReadError) throw e;
+      await new Promise((r) => setTimeout(r, baseMs * 2 ** i));
+    }
+  }
+  throw last;
+}
+
 export interface ChainOpts {
   rpcUrl?: string;
   passphrase?: string;
@@ -33,7 +48,7 @@ export class Chain {
   }
 
   async latestLedger(): Promise<number> {
-    return (await this.server.getLatestLedger()).sequence;
+    return (await withRetry(() => this.server.getLatestLedger())).sequence;
   }
 
   /** Read-only call: simulates and returns the decoded return value. */
@@ -43,7 +58,7 @@ export class Chain {
       .addOperation(Operation.invokeContractFunction({ contract: contractId, function: fn, args }))
       .setTimeout(30)
       .build();
-    const sim = await this.server.simulateTransaction(tx);
+    const sim = await withRetry(() => this.server.simulateTransaction(tx));
     if (rpc.Api.isSimulationError(sim)) {
       throw new ReadError(fn, sim.error);
     }
@@ -99,6 +114,8 @@ export interface InvokeRequest {
   footprintDonor?: xdr.SorobanTransactionData;
   /** Ledgers the signature stays valid. */
   validForLedgers?: number;
+  /** Stop after the enforced simulation (runs __check_auth + policies); nothing is submitted. */
+  dryRun?: boolean;
 }
 
 export type InvokeResult =
@@ -108,6 +125,8 @@ export type InvokeResult =
       returnValue: unknown;
       ledger: number;
       transactionData: xdr.SorobanTransactionData;
+      /** True for a dry run: `hash` is empty and nothing reached the ledger. */
+      simulated?: boolean;
     }
   | {
       ok: false;
@@ -270,10 +289,10 @@ function errText(sim: rpc.Api.SimulateTransactionErrorResponse): string {
  * (enforce: runs `__check_auth` and every policy), then submits and waits.
  */
 export async function invoke(chain: Chain, req: InvokeRequest): Promise<InvokeResult> {
-  const account = await chain.server.getAccount(req.source.publicKey());
+  const account = await withRetry(() => chain.server.getAccount(req.source.publicKey()));
   const seq = account.sequenceNumber();
   const draft = build(chain, new Account(req.source.publicKey(), seq), req, []);
-  const recorded = await chain.server.simulateTransaction(draft, undefined, "record");
+  const recorded = await withRetry(() => chain.server.simulateTransaction(draft, undefined, "record"));
   if (rpc.Api.isSimulationError(recorded)) {
     const detail = errText(recorded);
     return { ok: false, stage: "record", hash: null, error: decodeContractError(detail), detail };
@@ -285,7 +304,7 @@ export async function invoke(chain: Chain, req: InvokeRequest): Promise<InvokeRe
   }
 
   const signedDraft = build(chain, new Account(req.source.publicKey(), seq), req, entries);
-  const enforced = await chain.server.simulateTransaction(signedDraft, undefined, "enforce");
+  const enforced = await withRetry(() => chain.server.simulateTransaction(signedDraft, undefined, "enforce"));
   let tx: Transaction;
   if (rpc.Api.isSimulationError(enforced)) {
     const detail = errText(enforced);
@@ -302,6 +321,17 @@ export async function invoke(chain: Chain, req: InvokeRequest): Promise<InvokeRe
       networkPassphrase: chain.passphrase,
     }).build();
   } else {
+    if (req.dryRun) {
+      const ret = enforced.result?.retval;
+      return {
+        ok: true,
+        hash: "",
+        returnValue: ret ? scToNative(ret) : undefined,
+        ledger: enforced.latestLedger,
+        transactionData: enforced.transactionData.build(),
+        simulated: true,
+      };
+    }
     tx = rpc.assembleTransaction(signedDraft, enforced).build();
   }
   tx.sign(req.source);

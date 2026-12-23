@@ -4,7 +4,10 @@
  * the web app does the same with the owner's passkey.
  */
 import { Keypair, xdr } from "@stellar/stellar-sdk";
-import { Chain, Ed25519Signer, invoke, sv, type Deployed } from "@par/chain";
+import { Ed25519Signer } from "smart-account-kit";
+import { Chain, invoke } from "./invoke.js";
+import type { Deployed } from "./config.js";
+import { sv } from "./scval.js";
 import { ORACLES, POOLS, TESTNET_ASSETS } from "@par/shared";
 
 export interface HireOptions {

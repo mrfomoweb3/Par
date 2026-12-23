@@ -7,8 +7,8 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { Chain, loadDeployed, parseEnvFile } from "@par/chain";
 import { POOLS, TESTNET_ASSETS } from "@par/shared";
 import { DEPLOYED_FILE, SECRETS_FILE, log, mergeKv, readDeployed } from "./lib.js";
-import { market, mint, must, poolId, setPriceAll, tokenId } from "./market.js";
-import { encodeRules, hireAgent } from "./hire.js";
+import { market, mint, must, poolId, setPriceAll, tokenId } from "@par/chain";
+import { encodeRules, hireAgent } from "@par/chain";
 import { sv } from "@par/chain";
 
 const APR_BPS: Record<string, number> = { tUSDC: 520, tPYUSD: 610, tUSDe: 880, tUSDT0: 470, tBILL: 430 };
