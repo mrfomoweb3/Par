@@ -3,18 +3,53 @@
 import { ArrowUpRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-type Piece = { t: string } | { avatar: true } | { arrow: true };
+type Piece = { t: string } | { coin: true } | { arrow: true };
 
-/** The centred statement: an inline avatar and an arrow. */
+/** The centred statement: an inline coin that cycles, and an arrow. */
 const PIECES: Piece[] = [
   { t: "Now your dollars stay at par" },
   { t: "even when a stablecoin" },
-  { avatar: true },
+  { coin: true },
   { t: "slips, because every limit is" },
   { t: "enforced" },
   { arrow: true },
   { t: "by the chain, not the prompt" },
 ];
+
+const COINS = ["USDC", "PYUSD", "EURC", "USDe", "USDT0", "MGUSD", "YLDS"] as const;
+const COIN_MS = 3000;
+
+/**
+ * The stablecoins Par watches, one at a time in a fixed square: each fades
+ * into the next every 3 s, so the line of text never moves. Holds on the
+ * first coin when reduced motion is requested.
+ */
+function CoinCycle({ opacity }: { opacity: number }) {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setInterval(() => setI((n) => (n + 1) % COINS.length), COIN_MS);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <span className="relative inline-block size-[1em] align-[-0.16em]" style={{ opacity }} role="img" aria-label="Stablecoins: USDC, PYUSD, EURC, USDe, USDT0, MGUSD, YLDS">
+      {COINS.map((c, n) => (
+        // eslint-disable-next-line @next/next/no-img-element -- tiny static SVGs, all preloaded so the swap never flashes
+        <img
+          key={c}
+          src={`/coins-3d/${c}.svg`}
+          alt=""
+          width={128}
+          height={128}
+          loading="eager"
+          decoding="async"
+          className="absolute inset-0 size-full transition-opacity duration-[900ms] ease-[cubic-bezier(0.4,0,0.2,1)]"
+          style={{ opacity: n === i ? 1 : 0 }}
+        />
+      ))}
+    </span>
+  );
+}
 
 const WORDS: { piece: number; text: string }[] = PIECES.flatMap((p, i) =>
   "t" in p ? p.t.split(" ").map((text) => ({ piece: i, text })) : [{ piece: i, text: "" }],
@@ -70,19 +105,10 @@ export function Statement() {
           const piece = PIECES[w.piece];
           const on = Math.min(1, Math.max(0, lit - i));
           const color = `rgb(${Math.round(124 + 131 * on)} ${Math.round(124 + 131 * on)} ${Math.round(124 + 131 * on)})`;
-          if (piece && "avatar" in piece) {
+          if (piece && "coin" in piece) {
             return (
-              <span key={i} className="mx-[0.18em] inline-block align-[-0.12em]">
-                {/* eslint-disable-next-line @next/next/no-img-element -- 80px inline avatar */}
-                <img
-                  src="/avatar.webp"
-                  alt=""
-                  width={80}
-                  height={80}
-                  loading="eager"
-                  className="inline-block size-[0.92em] rounded-full object-cover ring-1 ring-white/20"
-                  style={{ opacity: 0.55 + 0.45 * on }}
-                />
+              <span key={i} className="mx-[0.18em] inline-block">
+                <CoinCycle opacity={0.55 + 0.45 * on} />
               </span>
             );
           }
