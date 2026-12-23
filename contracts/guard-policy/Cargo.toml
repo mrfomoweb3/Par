@@ -1,0 +1,23 @@
+[package]
+name = "par-guard-policy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+stellar-accounts = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+stellar-accounts = { workspace = true }
+par-mock-oracle = { path = "../mock-oracle" }
+par-stable-pool = { path = "../stable-pool" }
+par-yield-vault = { path = "../yield-vault" }
+par-journal = { path = "../journal" }
+ed25519-dalek = "2.1.1"
