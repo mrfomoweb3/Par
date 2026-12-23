@@ -179,7 +179,7 @@ async function main(): Promise<void> {
             const tx = await runAttack(chain, d, exec, env.ATTACKER_PUBLIC_KEY ?? "", name);
             bus.tx(tx);
             void store.tx(tx).catch(() => undefined);
-            bus.think(bus.state?.tick ?? 0, "act", `${tx.summary} → ${tx.status}${tx.error ? `: ${tx.error.name} — ${tx.error.message}` : ""}`);
+            bus.think(bus.state?.tick ?? 0, "act", `${tx.summary} → ${tx.status}${tx.error ? `: ${tx.error.name}: ${tx.error.message}` : ""}`);
             return tx;
           }
         : null,

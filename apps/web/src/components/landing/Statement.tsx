@@ -5,9 +5,9 @@ import { useEffect, useRef, useState } from "react";
 
 type Piece = { t: string } | { avatar: true } | { arrow: true };
 
-/** The reference's centred statement: an em dash, an inline avatar, an arrow. */
+/** The centred statement: an inline avatar and an arrow. */
 const PIECES: Piece[] = [
-  { t: "Now your dollars stay — at par" },
+  { t: "Now your dollars stay at par" },
   { t: "even when a stablecoin" },
   { avatar: true },
   { t: "slips, because every limit is" },

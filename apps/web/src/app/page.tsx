@@ -18,7 +18,7 @@ const steps = [
   },
   {
     title: "Decides",
-    body: "Calm: it earns yield. Uncertain: a model weighs the signals and past incidents. Depegging: fixed rules exit at once — a crisis never waits on a model.",
+    body: "Calm: it earns yield. Uncertain: a model weighs the signals and past incidents. Depegging: fixed rules exit at once. A crisis never waits on a model.",
   },
   {
     title: "Acts",
@@ -80,7 +80,7 @@ export default function Landing() {
           </Link>
           <div className="absolute bottom-10 left-7 md:bottom-12 md:left-[50px]">
             <p className="max-w-[16ch] text-[clamp(2rem,4.1vw,3.15rem)] leading-[1.22] font-medium tracking-[-0.045em] text-paper">
-              Out of a depeg in — Seconds, not a weekend
+              Out of a depeg in seconds, not a weekend
             </p>
             <div className="mt-9 flex flex-wrap gap-4">
               <PillLink href="/app" className="h-[48px] px-8">
@@ -101,7 +101,7 @@ export default function Landing() {
       {/* How it works */}
       <section id="how" className="page-x scroll-mt-10 pb-36">
         <h2 className="max-w-[18ch] text-[clamp(2.2rem,4.4vw,3.5rem)] leading-[1.08] font-normal tracking-[-0.035em]">
-          A treasurer that never sleeps — and never holds the keys
+          A treasurer that never sleeps and never holds the keys
         </h2>
         <div className="mt-16 divide-y divide-line border-y border-line">
           {steps.map((s) => (

@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Par — keeps your dollars at par",
+  title: "Par · keeps your dollars at par",
   description:
     "An autonomous AI treasurer on Stellar. It watches every dollar you hold, exits a stablecoin depeg in seconds, and can never steal your money.",
   icons: { icon: "/brand/Par-symbol.svg" },

@@ -24,7 +24,7 @@ export function TxFeed({ txs }: { txs: TxRecord[] }) {
               <p className="text-[14px] text-paper/90">{t.summary}</p>
               <p className="mt-0.5 text-[12px]">
                 <span className={st.cls}>{st.label}</span>
-                {t.error && <span className="text-dim"> · {t.error.name} — {t.error.message}</span>}
+                {t.error && <span className="text-dim"> · {t.error.name}: {t.error.message}</span>}
               </p>
             </div>
             {t.explorerUrl ? (

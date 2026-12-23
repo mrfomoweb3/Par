@@ -221,7 +221,7 @@ export function buildGraph(deps: Deps) {
     const report = await exec.execute(s.world, s.plan, (tx) => {
       bus.tx(tx);
       void deps.store.tx(tx).catch(() => undefined);
-      bus.think(s.tick, "act", `${tx.status === "success" ? "sent" : tx.status}: ${tx.summary}${tx.error ? ` — ${tx.error.message}` : ""}`);
+      bus.think(s.tick, "act", `${tx.status === "success" ? "sent" : tx.status}: ${tx.summary}${tx.error ? `: ${tx.error.message}` : ""}`);
     });
     for (const n of report.notes) bus.think(s.tick, "precheck", n);
     return { report };

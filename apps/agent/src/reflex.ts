@@ -28,14 +28,14 @@ export function reflexPlan(world: WorldState): Plan {
       actions.push({ type: "withdraw", asset_in: a.symbol, asset_out: a.symbol, amount: round(pulled), max_slippage_bps: 0 });
     }
     if (onlyYieldStress(a)) {
-      why.push(`${a.symbol}: yield reserve ${(a.risk.signals.yieldUtilization * 100).toFixed(1)}% utilized, peg fine — withdraw only`);
+      why.push(`${a.symbol}: yield reserve ${(a.risk.signals.yieldUtilization * 100).toFixed(1)}% utilized, peg fine, withdraw only`);
       continue;
     }
     const units = a.wallet + pulled;
     if (units <= DUST) continue;
     const dest = a.symbol === QUOTE_ASSET || quoteUnsafe ? safe : QUOTE_ASSET;
     actions.push({ type: "swap", asset_in: a.symbol, asset_out: dest, amount: round(units), max_slippage_bps: slip });
-    why.push(`${a.symbol} RED ${a.risk.score} (${a.risk.reasons.slice(0, 2).join("; ") || a.risk.floor || "score"}) — exit to ${dest}`);
+    why.push(`${a.symbol} RED ${a.risk.score} (${a.risk.reasons.slice(0, 2).join("; ") || a.risk.floor || "score"}): exit to ${dest}`);
   }
 
   return {

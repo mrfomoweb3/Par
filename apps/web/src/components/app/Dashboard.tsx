@@ -137,7 +137,7 @@ export function Dashboard() {
                     </p>
                     <p className="mt-1 text-[13px] text-dim">
                       {usd(earning, 0)} earning yield · daily limit {s.policy ? `${usd(s.policy.spent24hUsd, 0)} of ${usd(s.policy.maxDailyUsd, 0)} used` : "unknown"} · max loss per trade{" "}
-                      {s.policy ? `${s.policy.maxSlippageBps / 100}%` : "—"}
+                      {s.policy ? `${s.policy.maxSlippageBps / 100}%` : "n/a"}
                     </p>
                   </div>
                   <ul className="flex flex-wrap gap-x-7 gap-y-2.5">
@@ -147,7 +147,7 @@ export function Dashboard() {
                         <li key={a.symbol} className="flex items-center gap-2.5 text-[13px]">
                           <span className="size-2 rounded-full" style={{ background: donutColor(s.assets, a.symbol) }} aria-hidden />
                           <span className="text-paper/90">{a.symbol}</span>
-                          <span className="tabular text-dim">{s.totalUsd > 0 ? `${((v / s.totalUsd) * 100).toFixed(0)}%` : "—"}</span>
+                          <span className="tabular text-dim">{s.totalUsd > 0 ? `${((v / s.totalUsd) * 100).toFixed(0)}%` : "n/a"}</span>
                         </li>
                       );
                     })}

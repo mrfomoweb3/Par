@@ -66,7 +66,7 @@ export function ShadowView({ info, events }: { info: AgentInfo | null; events: S
                         <span className="text-mute"> · {e.wouldDo}</span>
                       </>
                     ) : (
-                      <span className="text-dim">—</span>
+                      <span className="text-dim">n/a</span>
                     )}
                   </td>
                 </tr>

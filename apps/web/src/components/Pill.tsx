@@ -20,7 +20,7 @@ export function PillLabel({ strong, tail }: { strong: string; tail?: string }) {
   return (
     <>
       <span className="font-semibold">{strong}</span>
-      {tail !== undefined && <span className="font-normal opacity-80">— {tail}</span>}
+      {tail !== undefined && <span className="font-normal opacity-80">{tail}</span>}
     </>
   );
 }

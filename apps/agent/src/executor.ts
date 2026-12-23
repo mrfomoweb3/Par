@@ -146,7 +146,7 @@ export class Executor {
           halvings++;
           continue;
         }
-        report.notes.push(`precheck: ${label} rejected — ${pre.error?.message ?? pre.detail.split("\n")[0]}`);
+        report.notes.push(`precheck: ${label} rejected: ${pre.error?.message ?? pre.detail.split("\n")[0]}`);
         report.stoppedBy = name;
         break;
       }
@@ -197,7 +197,7 @@ export class Executor {
     const label = `${kind} ${a.amount.toFixed(2)} ${symbol} ${kind === "withdraw" ? "from" : "to"} yield`;
     const pre = await this.call(this.d.YIELD_VAULT, fn, args, true);
     if (!pre.ok) {
-      report.notes.push(`precheck: ${label} rejected — ${pre.error?.message ?? pre.detail.split("\n")[0]}`);
+      report.notes.push(`precheck: ${label} rejected: ${pre.error?.message ?? pre.detail.split("\n")[0]}`);
       report.leftover[symbol] = (report.leftover[symbol] ?? 0) + a.amount;
       return 0;
     }
@@ -236,7 +236,7 @@ export class Executor {
         true,
       );
       const leg = `${a.amount} ${a.asset_in} → ${fromUnits(quote).toFixed(4)} ${firstOut}`;
-      return r.ok ? { ok: true, note: `${leg}: passes policy` } : { ok: false, note: `${leg}: ${r.error?.name ?? "rejected"} — ${r.error?.message ?? r.detail.split("\n")[0]}` };
+      return r.ok ? { ok: true, note: `${leg}: passes policy` } : { ok: false, note: `${leg}: ${r.error?.name ?? "rejected"}: ${r.error?.message ?? r.detail.split("\n")[0]}` };
     } catch (e) {
       return { ok: false, note: String(e instanceof Error ? e.message : e).slice(0, 200) };
     }

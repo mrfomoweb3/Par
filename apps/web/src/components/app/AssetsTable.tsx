@@ -66,12 +66,12 @@ function Breakdown({ a, now }: { a: AssetState; now: number }) {
           <dt className="text-paper/85">$10k exit</dt>
           <dd className="tabular text-right text-dim">{a.pool ? `${a.pool.exitPrice.toFixed(4)} per unit` : "no pool"}</dd>
           <dt className="text-paper/85">Pool balance</dt>
-          <dd className="tabular text-right text-dim">{a.pool ? `${Math.round(a.pool.share * 100)} / ${100 - Math.round(a.pool.share * 100)}` : "—"}</dd>
+          <dd className="tabular text-right text-dim">{a.pool ? `${Math.round(a.pool.share * 100)} / ${100 - Math.round(a.pool.share * 100)}` : "n/a"}</dd>
           <dt className="text-paper/85">Yield APR</dt>
-          <dd className="tabular text-right text-dim">{a.yieldApr === null ? "—" : `${(a.yieldApr * 100).toFixed(2)}%`}</dd>
+          <dd className="tabular text-right text-dim">{a.yieldApr === null ? "n/a" : `${(a.yieldApr * 100).toFixed(2)}%`}</dd>
           <dt className="text-paper/85">Utilization</dt>
           <dd className={`tabular text-right ${(a.yieldUtilization ?? 0) >= 0.95 ? "text-alarm" : "text-dim"}`}>
-            {a.yieldUtilization === null ? "—" : `${(a.yieldUtilization * 100).toFixed(1)}%`}
+            {a.yieldUtilization === null ? "n/a" : `${(a.yieldUtilization * 100).toFixed(1)}%`}
           </dd>
         </dl>
       </div>
@@ -117,7 +117,7 @@ export function AssetsTable({ assets, now }: { assets: AssetState[]; now: number
                     <div className="text-[12px] text-dim">{a.inYield > 0.005 ? `${units(a.inYield)} earning` : "in wallet"}</div>
                   </td>
                   <td className="tabular py-4 text-right">
-                    <div className="text-[15px]">{a.price === null ? "—" : usd(a.price, 4)}</div>
+                    <div className="text-[15px]">{a.price === null ? "n/a" : usd(a.price, 4)}</div>
                     <div className="text-[12px] text-dim">{a.price === null ? "no fresh oracle" : `${a.risk.signals.pegDevBps.toFixed(0)} bps off`}</div>
                   </td>
                   <td className="py-4 pl-10">

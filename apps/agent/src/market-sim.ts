@@ -216,7 +216,7 @@ export class MarketSim {
   outage(oracleIndex: number): void {
     this.begin("outage", null);
     this.frozen.add(oracleIndex);
-    this.end(`chaos (testnet mock): ${ORACLES[oracleIndex]?.label ?? `oracle ${oracleIndex}`} frozen — its answers age out after 15 minutes`);
+    this.end(`chaos (testnet mock): ${ORACLES[oracleIndex]?.label ?? `oracle ${oracleIndex}`} frozen; its answers age out after 15 minutes`);
   }
 
   /** Bank run: the yield reserve's utilization jumps to 99%, so withdrawals start failing. */

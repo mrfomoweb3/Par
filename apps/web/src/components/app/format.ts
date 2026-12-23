@@ -5,7 +5,7 @@ export const usd = (x: number, digits = 2): string =>
 
 export const units = (x: number): string => x.toLocaleString("en-US", { maximumFractionDigits: 2 });
 
-export const short = (id: string | null | undefined, n = 4): string => (id ? `${id.slice(0, n)}…${id.slice(-n)}` : "—");
+export const short = (id: string | null | undefined, n = 4): string => (id ? `${id.slice(0, n)}…${id.slice(-n)}` : "n/a");
 
 export const ago = (tsMs: number, now = Date.now()): string => {
   const s = Math.max(0, Math.round((now - tsMs) / 1000));

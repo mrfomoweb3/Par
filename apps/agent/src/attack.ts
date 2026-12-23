@@ -109,7 +109,7 @@ export async function runAttack(
   const summary = `attack: ${what}`;
   if (r.ok) {
     // Must never happen; reported loudly and honestly if it does.
-    return { id: randomUUID(), ts: Date.now(), kind: "attack", hash: r.hash, status: "success", summary: `${summary} — SUCCEEDED (policy failure)`, explorerUrl: explorerTx(r.hash) };
+    return { id: randomUUID(), ts: Date.now(), kind: "attack", hash: r.hash, status: "success", summary: `${summary}: SUCCEEDED (policy failure)`, explorerUrl: explorerTx(r.hash) };
   }
   if (!r.error) process.stderr.write(`[attack ${name}] undecoded failure: ${r.detail.slice(0, 4000)}\n`);
   return {
