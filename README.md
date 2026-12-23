@@ -77,7 +77,7 @@ Revoking removes the rules on-chain. After that the agent's key is worth nothing
 
 ## 2026 Stellar features used
 
-- **Smart Account Kit + OpenZeppelin Smart Accounts v0.8:** passkey owner, delegated ed25519 agent signer, context rules with expiry, and a custom `Policy` (GuardPolicy). Onboarding deploys through the SDF relayer.
+- **Smart Account Kit + OpenZeppelin Smart Accounts v0.8:** passkey owner, delegated ed25519 agent signer, context rules with expiry, and a custom `Policy` (GuardPolicy). Onboarding deploys the account from the browser, with fees paid by a per-browser Friendbot-funded testnet key that has no authority over the account.
 - **SEP-40 price oracles:** four cross-checked feeds with quorum and staleness rules. On testnet these are mocks named after Pyth, RedStone, Chainlink and Reflector. Shadow mode reads the **real Reflector oracle on mainnet**.
 - **New dollars and tokenized treasuries:** USDC, PYUSD, USDe and USDT0 stand-ins, with a tokenized-treasury stand-in (tBILL) as the safe harbour. Shadow mode scores the real mainnet dollars Reflector lists.
 - **Curve-style StableSwap pools (ours):** the exit route, and pool imbalance as an early-warning signal.
