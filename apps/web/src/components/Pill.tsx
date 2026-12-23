@@ -14,7 +14,7 @@ const base =
 
 /**
  * The reference's pill: a strong first part, then an em dash and a lighter tail,
- * e.g. "Hire Par — It's Free".
+ * e.g. "Hire Par".
  */
 export function PillLabel({ strong, tail }: { strong: string; tail?: string }) {
   return (

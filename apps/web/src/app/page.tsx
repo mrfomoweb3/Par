@@ -51,7 +51,7 @@ export default function Landing() {
           </p>
           <div className="rise pb-2 [animation-delay:200ms]">
             <PillLink href="/start" className="h-[50px] px-[26px]">
-              <PillLabel strong="Hire Par" tail="" />
+              <PillLabel strong="Hire Par" />
             </PillLink>
           </div>
         </div>
@@ -84,7 +84,7 @@ export default function Landing() {
             </p>
             <div className="mt-9 flex flex-wrap gap-4">
               <PillLink href="/app" className="h-[48px] px-8">
-                <span className="font-medium">Try Par — Free</span>
+                <span className="font-medium">Try Par</span>
               </PillLink>
               <PillLink href="#proof" tone="glass" className="h-[48px] px-6">
                 See the Proof
@@ -159,7 +159,7 @@ export default function Landing() {
               Set your limits once. Par keeps watch, on-chain rules keep Par honest.
             </p>
             <PillLink href="/start" className="h-[50px] px-8">
-              <PillLabel strong="Hire Par" tail="It's Free" />
+              <PillLabel strong="Hire Par" />
             </PillLink>
           </div>
         </div>

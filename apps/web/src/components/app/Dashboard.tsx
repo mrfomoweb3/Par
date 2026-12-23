@@ -55,7 +55,6 @@ export function Dashboard() {
           <div className="flex items-center gap-8">
             <Link href="/" className="flex items-center gap-3 text-[16px]" aria-label="Par home">
               <ParMark className="h-[26px] w-auto" />
-              <span className="text-paper/95">/ Treasury</span>
             </Link>
             <nav className="flex rounded-full bg-white/[0.05] p-1 text-[13px]" aria-label="Network">
               {(["testnet", "mainnet"] as const).map((t) => (

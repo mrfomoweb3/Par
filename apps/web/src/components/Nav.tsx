@@ -10,13 +10,12 @@ const links: { label: string; href: string; menu?: boolean }[] = [
   { label: "GitHub", href: "https://github.com/" },
 ];
 
-export function Nav({ section = "Treasury" }: { section?: string }) {
+export function Nav() {
   return (
     <header className="relative z-20">
       <nav className="page-x flex h-[96px] items-center justify-between">
         <Link href="/" className="group flex items-center gap-3.5 text-[17px] text-paper" aria-label="Par home">
           <ParMark className="h-[30px] w-auto transition-transform duration-500 ease-[var(--ease-out-expo)] group-hover:rotate-[-8deg]" />
-          <span className="font-normal tracking-[-0.01em] text-paper/95">/ {section}</span>
         </Link>
 
         <ul className="hidden items-center gap-9 text-[14px] text-paper/90 lg:flex">
@@ -31,7 +30,7 @@ export function Nav({ section = "Treasury" }: { section?: string }) {
         </ul>
 
         <PillLink href="/start" className="h-[46px] px-8">
-          <PillLabel strong="Hire Par" tail="It's Free" />
+          <PillLabel strong="Hire Par" />
         </PillLink>
       </nav>
     </header>
