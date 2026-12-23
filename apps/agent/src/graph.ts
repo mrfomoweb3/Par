@@ -95,6 +95,16 @@ function amberFallback(world: WorldState, symbol: string, why: string): Plan {
 }
 const half = (x: number): number => Math.floor((x / 2) * 1e7) / 1e7;
 
+/**
+ * When the policy refuses every exit size (pool priced far under the oracles),
+ * hold until the market moves instead of re-simulating the same refusal each tick.
+ */
+const blocked = new Map<string, { key: string; at: number }>();
+const marketKey = (w: WorldState, symbol: string): string => {
+  const a = w.assets.find((x) => x.symbol === symbol);
+  return `${a?.pool?.exitPrice.toFixed(4) ?? "-"}|${a?.price?.toFixed(4) ?? "-"}`;
+};
+
 export function buildGraph(deps: Deps) {
   const gate = new AmberGate();
   const { bus } = deps;
@@ -143,6 +153,9 @@ export function buildGraph(deps: Deps) {
     const worst = worstHeld(w);
     if (!worst) return { next: "idle" };
     if (worst.band === "RED") {
+      const b = blocked.get(worst.symbol);
+      if (b && b.key === marketKey(w, worst.symbol) && w.ts - b.at < 120) return { next: "idle" };
+      blocked.delete(worst.symbol);
       bus.think(s.tick, "route", `${worst.symbol} risk ${worst.score} → RED → reflex exit (no model call)`, "RED");
       return { next: "reflex" };
     }
@@ -232,6 +245,19 @@ export function buildGraph(deps: Deps) {
       "reflect",
       `${ok.length}/${report.txs.length} transactions landed${left ? `; still to move next tick: ${left}` : ""}${report.stoppedBy ? `; stopped by ${report.stoppedBy}` : ""}.`,
     );
+
+    if (ok.length === 0 && report.stoppedBy === "SlippageExceeded") {
+      const a = world.assets.find((x) => x.symbol === symbol);
+      const gapBps = a?.price && a.pool ? Math.round((1 - a.pool.exitPrice / a.price) * 10_000) : null;
+      blocked.set(symbol, { key: marketKey(world, symbol), at: world.ts });
+      bus.think(
+        s.tick,
+        "reflect",
+        `Not selling: the pool pays ${gapBps ?? "?"} bps less than the oracles say ${symbol} is worth, beyond the ${world.policy?.maxSlippageBps ?? "?"} bps the owner allowed. ` +
+          "A pool that far from the oracles is what manipulation looks like, so the chain refuses the trade. Holding; re-checking when prices move.",
+        "RED",
+      );
+    }
 
     if (ok.length > 0) {
       const asset = world.assets.find((a) => a.symbol === symbol);

@@ -43,4 +43,12 @@ describe("counterfactual", () => {
     expect(formatUsd(-1312)).toBe("−$1,312.00");
     expect(formatUsd(0.4)).toBe("$0.40");
   });
+  it("names a per-contract code only when the called contract is known", () => {
+    expect(decodeContractError("Error(Contract, #4)", "YieldVault")?.name).toBe("InsufficientShares");
+    expect(decodeContractError("Error(Contract, #4)", "StablePool")?.name).toBe("SlippageExceeded");
+    const amb = decodeContractError("Error(Contract, #4)");
+    expect(amb?.source).toBe("Unknown");
+    expect(amb?.message).toContain("StablePool SlippageExceeded or YieldVault InsufficientShares");
+    expect(decodeContractError("Error(Contract, #10)")?.name).toBe("BalanceError");
+  });
 });

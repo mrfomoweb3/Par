@@ -74,14 +74,33 @@ export class MarketSim {
     await this.run(() => setPrice(this.m, oracle, symbol, price));
   }
 
-  /** Re-posts every target so answers stay inside the 900s freshness window. */
-  async refresh(): Promise<void> {
-    for (const a of TESTNET_ASSETS) {
-      for (let o = 0; o < ORACLES.length; o++) {
-        // A scenario takes the admin queue; the feeder yields mid-refresh.
-        if (this.status.running && this.status.name !== "reset") return;
-        const row = this.targets[o];
-        const p = row?.[this.idx(a.symbol)] ?? 1;
+  /**
+   * Re-posts targets so answers stay inside the 900s freshness window. Answers
+   * that are already on target and younger than `maxAgeSecs` are left alone
+   * (each post is a real transaction).
+   */
+  async refresh(maxAgeSecs = 480): Promise<void> {
+    const now = Math.floor(Date.now() / 1000);
+    const { chain, d } = this.m;
+    const jobs = TESTNET_ASSETS.flatMap((a) => ORACLES.map((o, i) => ({ a, o, i })));
+    const current = await Promise.all(
+      jobs.map(({ a, o }) =>
+        chain
+          .read<{ price: bigint; timestamp: bigint } | undefined>((d as Record<string, string>)[o.env] ?? "", "lastprice", [sv.sep40Stellar(tokenId(d, a.symbol))])
+          .catch(() => undefined),
+      ),
+    );
+    for (let j = 0; j < jobs.length; j++) {
+      const job = jobs[j];
+      if (!job) continue;
+      const { a, i: o } = job;
+      // A scenario takes the admin queue; the feeder yields mid-refresh.
+      if (this.status.running && this.status.name !== "reset") return;
+      const row = this.targets[o];
+      const p = row?.[this.idx(a.symbol)] ?? 1;
+      const cur = current[j];
+      if (cur && Math.abs(Number(cur.price) / 1e7 - p) < 0.0005 && now - Number(cur.timestamp) < maxAgeSecs) continue;
+      {
         try {
           await this.post(o, a.symbol, p);
         } catch (e) {

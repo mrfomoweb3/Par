@@ -14,7 +14,7 @@ import {
   signerToScVal,
   type AuthDigestSigner,
 } from "smart-account-kit";
-import { decodeContractError, type DecodedError } from "@par/shared";
+import { decodeContractError, type DecodedError, type ErrorSource } from "@par/shared";
 import { preorder } from "./scval.js";
 import { CANONICAL } from "./config.js";
 
@@ -111,6 +111,8 @@ export interface InvokeRequest {
    * is then taken from `footprintDonor` merged with the recording simulation.
    */
   forceSubmit?: boolean;
+  /** Which kind of contract is called, to name its per-contract error codes. */
+  calledContract?: ErrorSource;
   footprintDonor?: xdr.SorobanTransactionData;
   /** Ledgers the signature stays valid. */
   validForLedgers?: number;
@@ -295,7 +297,7 @@ export async function invoke(chain: Chain, req: InvokeRequest): Promise<InvokeRe
   const recorded = await withRetry(() => chain.server.simulateTransaction(draft, undefined, "record"));
   if (rpc.Api.isSimulationError(recorded)) {
     const detail = errText(recorded);
-    return { ok: false, stage: "record", hash: null, error: decodeContractError(detail), detail };
+    return { ok: false, stage: "record", hash: null, error: decodeContractError(detail, req.calledContract), detail };
   }
   let entries = recorded.result?.auth ?? [];
   if (req.auth) {
@@ -306,12 +308,14 @@ export async function invoke(chain: Chain, req: InvokeRequest): Promise<InvokeRe
   const signedDraft = build(chain, new Account(req.source.publicKey(), seq), req, entries);
   const enforced = await withRetry(() => chain.server.simulateTransaction(signedDraft, undefined, "enforce"));
   let tx: Transaction;
+  let enforcedDetail = "enforced simulation: passed";
   if (rpc.Api.isSimulationError(enforced)) {
     const detail = errText(enforced);
-    const error = decodeContractError(detail);
+    const error = decodeContractError(detail, req.calledContract);
     if (!req.forceSubmit) {
       return { ok: false, stage: "enforce", hash: null, error, detail };
     }
+    enforcedDetail = `enforced simulation: ${detail}`;
     // Attack demo: submit anyway so the chain itself rejects it.
     const recordedData = recorded.transactionData.build();
     const data = req.footprintDonor ? mergeFootprints(recordedData, req.footprintDonor) : recordedData;
@@ -338,7 +342,7 @@ export async function invoke(chain: Chain, req: InvokeRequest): Promise<InvokeRe
   const sent = await chain.server.sendTransaction(tx);
   if (sent.status === "ERROR" || sent.status === "TRY_AGAIN_LATER") {
     const detail = sent.errorResult ? JSON.stringify(sent.errorResult.toJson()) : sent.status;
-    return { ok: false, stage: "submit", hash: sent.hash, error: decodeContractError(detail), detail };
+    return { ok: false, stage: "submit", hash: sent.hash, error: decodeContractError(detail, req.calledContract), detail };
   }
   const done = await chain.server.pollTransaction(sent.hash, { attempts: 30, sleepStrategy: () => 1_000 });
   if (done.status === rpc.Api.GetTransactionStatus.SUCCESS) {
@@ -350,18 +354,26 @@ export async function invoke(chain: Chain, req: InvokeRequest): Promise<InvokeRe
       transactionData: rpc.Api.isSimulationError(enforced) ? recorded.transactionData.build() : enforced.transactionData.build(),
     };
   }
-  const detail = await failureDetail(chain, sent.hash, done);
-  return { ok: false, stage: "chain", hash: sent.hash, error: decodeContractError(detail), detail };
+  // The ledger's own result first; the enforced simulation (same host, same
+  // checks) explains it when the result carries no diagnostic events.
+  const detail = `${await failureDetail(chain, sent.hash, done)}\n${enforcedDetail}`;
+  return { ok: false, stage: "chain", hash: sent.hash, error: decodeContractError(detail, req.calledContract), detail };
 }
 
 async function failureDetail(chain: Chain, hash: string, done: rpc.Api.GetTransactionResponse): Promise<string> {
   const parts: string[] = [`status=${done.status}`];
   if (done.status === rpc.Api.GetTransactionStatus.FAILED) {
+    for (const d of done.diagnosticEventsXdr ?? []) {
+      try {
+        parts.push(JSON.stringify(d.toJson()));
+      } catch {
+        parts.push(d.toXDR("base64"));
+      }
+    }
     try {
-      for (const d of done.diagnosticEventsXdr ?? []) parts.push(JSON.stringify(d.toJson()));
       parts.push(JSON.stringify(done.resultXdr.toJson()));
     } catch {
-      /* best effort */
+      parts.push(`result=${done.resultXdr.toXDR("base64")}`);
     }
   }
   void chain;

@@ -76,6 +76,8 @@ async function pool<T>(jobs: (() => Promise<T>)[], width = 6): Promise<T[]> {
 }
 
 export class Observer {
+  private lastRevoked = false;
+
   constructor(
     private readonly chain: Chain,
     private readonly d: Deployed,
@@ -104,56 +106,48 @@ export class Observer {
       TESTNET_ASSETS.map((meta) => async (): Promise<RawAsset> => {
         const token = idOf(d, meta.env);
         const assetArg = sv.sep40Stellar(token);
-        const oracleAnswers = await pool(
-          ORACLES.map((o) => async () => {
-            const r = await this.safe(errors, `${o.label} ${meta.symbol}`, () =>
-              this.chain.read<PriceData>(idOf(d, o.env), "lastprice", [assetArg]),
-            );
-            const ans: OracleAnswer | null = r ? { source: o.label, price: fromUnits(r.price), timestamp: Number(r.timestamp) } : null;
-            return ans;
-          }),
-          4,
-        );
-        const wallet = await this.safe(errors, `balance ${meta.symbol}`, () =>
-          this.chain.read<bigint>(token, "balance", [sv.addr(this.account)]),
-        );
-        const inYield = await this.safe(errors, `vault balance ${meta.symbol}`, () =>
-          this.chain.read<bigint>(d.YIELD_VAULT, "balance", [sv.addr(this.account), sv.addr(token)]),
-        );
-        const reserve = await this.safe(errors, `vault reserve ${meta.symbol}`, () =>
-          this.chain.read<ReserveInfo>(d.YIELD_VAULT, "reserve", [sv.addr(token)]),
-        );
+        const p = poolFor(meta.symbol);
+        const contract = p ? idOf(d, p.env) : null;
+        // tUSDC exits through the tBILL pool; everything else exits to tUSDC.
+        const isQuote = meta.symbol === QUOTE_ASSET;
+        const outToken = isQuote ? idOf(d, "TOKEN_TBILL") : usdc;
+        // Every read for this asset in parallel: testnet RPC latency, not throughput, is the limit.
+        const [oracleAnswers, wallet, inYield, reserve, reserves, dy] = await Promise.all([
+          Promise.all(
+            ORACLES.map(async (o) => {
+              const r = await this.safe(errors, `${o.label} ${meta.symbol}`, () =>
+                this.chain.read<PriceData>(idOf(d, o.env), "lastprice", [assetArg]),
+              );
+              const ans: OracleAnswer | null = r ? { source: o.label, price: fromUnits(r.price), timestamp: Number(r.timestamp) } : null;
+              return ans;
+            }),
+          ),
+          this.safe(errors, `balance ${meta.symbol}`, () => this.chain.read<bigint>(token, "balance", [sv.addr(this.account)])),
+          this.safe(errors, `vault balance ${meta.symbol}`, () =>
+            this.chain.read<bigint>(d.YIELD_VAULT, "balance", [sv.addr(this.account), sv.addr(token)]),
+          ),
+          this.safe(errors, `vault reserve ${meta.symbol}`, () => this.chain.read<ReserveInfo>(d.YIELD_VAULT, "reserve", [sv.addr(token)])),
+          contract ? this.safe(errors, `reserves ${p?.id}`, () => this.chain.read<[bigint, bigint]>(contract, "reserves", [])) : Promise.resolve(null),
+          contract
+            ? this.safe(errors, `get_dy ${p?.id}`, () =>
+                this.chain.read<bigint>(contract, "get_dy", [sv.addr(token), sv.addr(outToken), sv.i128(BigInt(EXIT_PROBE_USD) * 10_000_000n)]),
+              )
+            : Promise.resolve(null),
+        ]);
 
         let poolState: RawAsset["pool"] = null;
-        const p = poolFor(meta.symbol);
-        if (p) {
-          const contract = idOf(d, p.env);
-          const reserves = await this.safe(errors, `reserves ${p.id}`, () =>
-            this.chain.read<[bigint, bigint]>(contract, "reserves", []),
-          );
-          // tUSDC exits through the tBILL pool; everything else exits to tUSDC.
-          const isQuote = meta.symbol === QUOTE_ASSET;
-          const outToken = isQuote ? idOf(d, "TOKEN_TBILL") : usdc;
-          const dy = await this.safe(errors, `get_dy ${p.id}`, () =>
-            this.chain.read<bigint>(contract, "get_dy", [
-              sv.addr(token),
-              sv.addr(outToken),
-              sv.i128(BigInt(EXIT_PROBE_USD) * 10_000_000n),
-            ]),
-          );
-          if (reserves) {
-            const [rq, ra] = reserves.map(fromUnits) as [number, number];
-            const mine = isQuote ? rq : ra;
-            const total = rq + ra;
-            poolState = {
-              id: p.id,
-              contract,
-              reserveQuote: rq,
-              reserveAsset: ra,
-              share: total > 0 ? mine / total : 0.5,
-              exitPrice: dy === null ? 0 : fromUnits(dy) / EXIT_PROBE_USD,
-            };
-          }
+        if (p && contract && reserves) {
+          const [rq, ra] = reserves.map(fromUnits) as [number, number];
+          const mine = isQuote ? rq : ra;
+          const total = rq + ra;
+          poolState = {
+            id: p.id,
+            contract,
+            reserveQuote: rq,
+            reserveAsset: ra,
+            share: total > 0 ? mine / total : 0.5,
+            exitPrice: dy === null ? 0 : fromUnits(dy) / EXIT_PROBE_USD,
+          };
         }
 
         return {
@@ -168,7 +162,7 @@ export class Observer {
           yieldAvailable: reserve ? fromUnits(reserve.available) : null,
         };
       }),
-      2,
+      5,
     );
 
     // Policy + rule status. The tPYUSD pool rule stands for the whole hire.
@@ -178,18 +172,27 @@ export class Observer {
     let ruleExpiresLedger: number | null = null;
     let policy: PolicySummary | null = null;
     if (probeRule !== undefined) {
-      const rule = await this.safe(errors, "get_context_rule", () =>
-        this.chain.read<ContextRule>(this.account, "get_context_rule", [sv.u32(probeRule)]),
-      );
-      if (rule === null) revoked = true;
-      ruleExpiresLedger = rule?.valid_until ?? null;
-      if (ruleExpiresLedger !== null && ruleExpiresLedger < ledger) revoked = true;
-      const cfg = await this.safe(errors, "guard config", () =>
-        this.chain.read<GuardParams | undefined>(d.GUARD_POLICY, "config", [sv.addr(this.account), sv.u32(probeRule)]),
-      );
-      const spent = await this.safe(errors, "spent_24h", () =>
-        this.chain.read<bigint>(d.GUARD_POLICY, "spent_24h", [sv.addr(this.account)]),
-      );
+      const [rule, cfg, spent] = await Promise.all([
+        this.chain
+          .read<ContextRule>(this.account, "get_context_rule", [sv.u32(probeRule)])
+          .then((r): ContextRule | "missing" | "unknown" => r)
+          .catch((e: unknown) => {
+            // Only "rule not found" means revoked; anything else is a read failure.
+            if (e instanceof ReadError && /#3000\b|"contract":3000\b/.test(e.detail)) return "missing" as const;
+            errors.push(`get_context_rule: ${String(e).slice(0, 160)}`);
+            return "unknown" as const;
+          }),
+        this.safe(errors, "guard config", () =>
+          this.chain.read<GuardParams | undefined>(d.GUARD_POLICY, "config", [sv.addr(this.account), sv.u32(probeRule)]),
+        ),
+        this.safe(errors, "spent_24h", () => this.chain.read<bigint>(d.GUARD_POLICY, "spent_24h", [sv.addr(this.account)])),
+      ]);
+      if (rule === "missing") revoked = true;
+      else if (rule === "unknown") revoked = this.lastRevoked;
+      else {
+        ruleExpiresLedger = rule.valid_until ?? null;
+        if (ruleExpiresLedger !== null && ruleExpiresLedger < ledger) revoked = true;
+      }
       if (cfg) {
         const safeMeta = TESTNET_ASSETS.find((a) => idOf(d, a.env) === cfg.safe_asset);
         policy = {
@@ -203,6 +206,7 @@ export class Observer {
       }
     }
 
+    this.lastRevoked = revoked;
     return { ts: Math.floor(Date.now() / 1000), ledger, assets, policy, rules: { ...rules }, revoked, ruleExpiresLedger, errors };
   }
 }

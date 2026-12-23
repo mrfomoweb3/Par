@@ -1,0 +1,21 @@
+# Local stack: Postgres for the agent's history. Run the agent and web with pnpm.
+#   docker compose -f infra/docker-compose.yml up -d
+#   DATABASE_URL=postgres://par:par@localhost:5432/par pnpm --filter @par/agent dev
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: par
+      POSTGRES_PASSWORD: par
+      POSTGRES_DB: par
+    ports:
+      - "5432:5432"
+    volumes:
+      - par-pg:/var/lib/postgresql/data
+      - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U par"]
+      interval: 5s
+      retries: 10
+volumes:
+  par-pg:

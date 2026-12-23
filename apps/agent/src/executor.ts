@@ -47,6 +47,8 @@ export function planHash(plan: Plan): string {
 export class Executor {
   private readonly auth: SmartAuth;
   private readonly agent: Keypair;
+  /** Rule ids the agent was last granted; kept after a revoke for the attack demo. */
+  private readonly lastGranted: Record<string, number>;
 
   constructor(
     private readonly chain: Chain,
@@ -58,6 +60,19 @@ export class Executor {
     this.agent = Keypair.fromSecret(agentSecret);
     const signer = new Ed25519Signer(this.agent, d.ED25519_VERIFIER);
     this.auth = { account, signer, role: "agent", ruleFor: (c) => rules[c] };
+    this.lastGranted = { ...rules };
+  }
+
+  /**
+   * Auth for the attack demo: after a revoke it still signs with the rule ids
+   * the agent last held, so the chain (not this client) refuses the call.
+   */
+  get attackAuth(): SmartAuth {
+    if (Object.keys(this.rules).length > 0) {
+      for (const k of Object.keys(this.lastGranted)) delete this.lastGranted[k];
+      Object.assign(this.lastGranted, this.rules);
+    }
+    return { ...this.auth, ruleFor: (c) => this.rules[c] ?? this.lastGranted[c] };
   }
 
   token(symbol: string): string {
@@ -75,8 +90,14 @@ export class Executor {
     return idOf(this.d, p.env);
   }
 
+  /** The direct pool between two assets (attack demo needs it). */
+  pool(symbolIn: string, symbolOut: string): string {
+    return this.poolContract(symbolIn, symbolOut);
+  }
+
   private call(contractId: string, fn: string, args: ReturnType<typeof sv.addr>[], dryRun: boolean): Promise<InvokeResult> {
-    return invoke(this.chain, { source: this.agent, contractId, fn, args, auth: this.auth, dryRun });
+    const calledContract = contractId === this.d.YIELD_VAULT ? "YieldVault" : contractId === this.d.JOURNAL ? undefined : "StablePool";
+    return invoke(this.chain, { source: this.agent, contractId, fn, args, auth: this.auth, dryRun, ...(calledContract ? { calledContract } : {}) });
   }
 
   private record(kind: TxKind, summary: string, r: InvokeResult): TxRecord {
@@ -248,10 +269,10 @@ export class Executor {
   }
 
   /** Dry-runs a valid swap to borrow its footprint (attack demo needs it). */
-  async donorFootprint(): Promise<InvokeResult> {
-    const pool = this.poolContract("tPYUSD", QUOTE_ASSET);
-    const tin = this.token("tPYUSD");
-    const tout = this.token(QUOTE_ASSET);
+  async donorFootprint(symbolIn: string, symbolOut: string): Promise<InvokeResult> {
+    const pool = this.poolContract(symbolIn, symbolOut);
+    const tin = this.token(symbolIn);
+    const tout = this.token(symbolOut);
     const units = toUnits(1);
     const quote = await this.chain.read<bigint>(pool, "get_dy", [sv.addr(tin), sv.addr(tout), sv.i128(units)]);
     return this.call(
