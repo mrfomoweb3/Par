@@ -41,13 +41,10 @@ export default function Landing() {
 
       {/* Hero */}
       <section className="page-x pt-10 md:pt-16">
-        <div className="grid items-end gap-10 md:grid-cols-[1.05fr_1fr_auto] md:gap-12">
-          <h1 className="rise text-[clamp(3.4rem,7.2vw,5.6rem)] leading-[1.02] font-normal tracking-[-0.035em]">
-            Keep Every
-            <br />
-            Dollar at
-            <br />
-            Par
+        <div className="grid items-end gap-10 lg:grid-cols-[auto_1fr_auto] lg:gap-12">
+          <h1 className="rise text-[clamp(2.4rem,6.4vw,5.6rem)] leading-[1.02] font-normal tracking-[-0.035em]">
+            <span className="block whitespace-nowrap">Keep Every Dollar</span>
+            <span className="block whitespace-nowrap">at Par</span>
           </h1>
           <p className="rise max-w-[28ch] pb-2 text-[19px] leading-[1.6] text-mute [animation-delay:120ms]">
             An AI treasurer that watches your stablecoins and gets you out of a depeg before most people notice.
