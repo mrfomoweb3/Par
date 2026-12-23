@@ -64,4 +64,4 @@ Smart Account Kit 0.11.1 recommends the stellar-accounts v0.8.0 account build
 ### Deviations from the build spec
 
 - **No generated `packages/bindings`.** The contracts' surface is small, so `@par/chain` wraps `invoke`/`read` with typed `ScVal` helpers instead; every call still goes simulate (record) → sign → simulate (enforce) → submit.
-- **Blend fallback.** Blend testnet pools could not be relied on for a scripted bank run, so yield uses Par's own `yield-vault` (**testnet mock**, labelled everywhere). GuardPolicy already understands Blend's `submit` request types (supply/withdraw only, never borrow), so pointing it at Blend is a config change.
+- **Blend fallback.** The demo must script a bank run on demand (utilization to 99%), which needs admin control of the pool, so yield uses Par's own `yield-vault` (**testnet mock**, labelled everywhere). GuardPolicy already understands Blend's `submit` request types (supply/withdraw only, never borrow), so pointing it at Blend is a config change.
