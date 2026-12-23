@@ -1,0 +1,20 @@
+{
+  "name": "@par/scripts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy:testnet": "tsx src/deploy.ts",
+    "seed": "tsx src/seed.ts",
+    "chaos": "tsx src/chaos.ts",
+    "attack": "tsx src/attack.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@par/chain": "workspace:*",
+    "@par/shared": "workspace:*",
+    "@stellar/stellar-sdk": "^17.5.0",
+    "smart-account-kit": "0.11.1"
+  },
+  "devDependencies": { "tsx": "^4.23.16", "typescript": "~6.0.2", "@types/node": "^24" }
+}

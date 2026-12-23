@@ -1,0 +1,25 @@
+{
+  "name": "par",
+  "private": true,
+  "description": "Par keeps your dollars at par. An autonomous AI treasurer on Stellar.",
+  "license": "MIT",
+  "packageManager": "pnpm@10.30.1",
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "dev": "turbo run dev --parallel",
+    "contracts:build": "stellar contract build",
+    "contracts:test": "cargo test --workspace",
+    "deploy:testnet": "pnpm --filter @par/scripts deploy:testnet",
+    "seed": "pnpm --filter @par/scripts seed",
+    "chaos": "pnpm --filter @par/scripts chaos",
+    "attack": "pnpm --filter @par/scripts attack",
+    "shadow": "pnpm --filter @par/agent shadow"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.17",
+    "typescript": "~6.0.2"
+  }
+}
