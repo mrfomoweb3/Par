@@ -43,7 +43,8 @@ export class Chain {
   readonly passphrase: string;
 
   constructor(opts: ChainOpts = {}) {
-    this.server = new rpc.Server(opts.rpcUrl ?? CANONICAL.testnet.rpcUrl, { allowHttp: false });
+    // A request on a dropped connection otherwise waits forever; withRetry retries a timeout.
+    this.server = new rpc.Server(opts.rpcUrl ?? CANONICAL.testnet.rpcUrl, { allowHttp: false, timeout: 30_000 });
     this.passphrase = opts.passphrase ?? CANONICAL.testnet.passphrase;
   }
 

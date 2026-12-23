@@ -8,10 +8,11 @@
  * for about five minutes; that key adds the agent's rules and then deletes its
  * own rule. If anything stops halfway, the setup rule still expires on its own.
  * The setup key lives only in this tab's memory and holds only Friendbot XLM.
+ * Fees are paid by a separate per-browser fee key with no account authority.
  */
 import { Keypair } from "@stellar/stellar-sdk";
 import type { SmartAccountKit } from "smart-account-kit";
-import { CANONICAL, Chain, Ed25519Signer, hireAgent, invoke, sv, type Deployed, type HireOptions } from "@par/chain/browser";
+import { Chain, Ed25519Signer, hireAgent, invoke, sv, type Deployed, type HireOptions } from "@par/chain/browser";
 import { AGENT_URL } from "./useAgent";
 
 export interface Deployment {
@@ -47,30 +48,60 @@ export function saveSession(s: Session | null): void {
 }
 
 export async function fetchDeployment(): Promise<Deployment> {
-  const r = await fetch(`${AGENT_URL}/deployment`);
+  const r = await fetch(`${AGENT_URL}/deployment`, { signal: AbortSignal.timeout(30_000) });
   if (!r.ok) throw new Error("The Par agent isn't reachable, so the testnet contract addresses can't be loaded.");
   return (await r.json()) as Deployment;
 }
 
+/**
+ * This browser's fee payer: a Friendbot-funded testnet key that deploys the
+ * smart account and pays transaction fees. It has no authority over the
+ * account (the passkey owns it), so it can live in localStorage. The SDF
+ * relayer would sponsor fees instead, but it only serves allowlisted origins.
+ */
+const FEE_KEY = "par:feeKey";
+async function feeKey(): Promise<Keypair> {
+  const saved = localStorage.getItem(FEE_KEY);
+  const key = saved ? Keypair.fromSecret(saved) : Keypair.random();
+  if (!saved) localStorage.setItem(FEE_KEY, key.secret());
+  // Funds a new key; for an existing one Friendbot answers 400 (already funded), which is fine.
+  const r = await fetch(`https://friendbot.stellar.org/?addr=${encodeURIComponent(key.publicKey())}`, { signal: AbortSignal.timeout(30_000) }).catch(() => null);
+  if (!saved && (!r || !r.ok)) {
+    localStorage.removeItem(FEE_KEY);
+    throw new Error("Friendbot didn't fund this browser's testnet fee key. Try again in a moment.");
+  }
+  return key;
+}
+
 let kitPromise: Promise<SmartAccountKit> | null = null;
 async function kitFor(dep: Deployment): Promise<SmartAccountKit> {
-  kitPromise ??= import("smart-account-kit").then(
-    ({ SmartAccountKit: Kit }) =>
-      new Kit({
-        rpcUrl: dep.rpcUrl,
-        networkPassphrase: dep.passphrase,
-        accountWasmHash: dep.contracts.ACCOUNT_WASM_HASH,
-        webauthnVerifierAddress: dep.contracts.WEBAUTHN_VERIFIER,
-        ed25519VerifierAddress: dep.contracts.ED25519_VERIFIER,
-        relayerUrl: CANONICAL.testnet.relayerUrl,
-        rpName: "Par",
-      }),
-  );
+  kitPromise ??= Promise.all([import("smart-account-kit"), feeKey()])
+    .then(
+      ([{ SmartAccountKit: Kit, IndexedDBStorage }, fee]) =>
+        new Kit({
+          // Persist the wallet's birth record in this browser. With the default
+          // in-memory store, reconnecting after a page load falls back to an
+          // indexer, which doesn't vouch for wallets from our own deployer.
+          storage: new IndexedDBStorage(),
+          rpcUrl: dep.rpcUrl,
+          networkPassphrase: dep.passphrase,
+          accountWasmHash: dep.contracts.ACCOUNT_WASM_HASH,
+          webauthnVerifierAddress: dep.contracts.WEBAUTHN_VERIFIER,
+          ed25519VerifierAddress: dep.contracts.ED25519_VERIFIER,
+          deployerSecret: fee.secret(),
+          rpName: "Par",
+        }),
+    )
+    .catch((e: unknown) => {
+      kitPromise = null;
+      throw e;
+    });
   return kitPromise;
 }
 
 const reason = (e: unknown): string => {
   const m = e instanceof Error ? e.message : String(e);
+  if (/Failed to fetch|NetworkError|Load failed|timed out|TimeoutError|aborted/i.test(m)) return "A network request failed (the Par agent, Stellar RPC or Friendbot). Check that the agent is running and try again.";
   if (/NotAllowedError|cancel|abort/i.test(m)) return "The passkey prompt was dismissed. Nothing was created or changed.";
   return m.slice(0, 240);
 };
@@ -100,6 +131,7 @@ export async function connect(dep: Deployment, s: Session): Promise<void> {
 export async function getTestDollars(to: string): Promise<void> {
   const r = await fetch(`${AGENT_URL}/admin/faucet`, {
     method: "POST",
+    signal: AbortSignal.timeout(60_000),
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ to }),
   });
@@ -107,7 +139,7 @@ export async function getTestDollars(to: string): Promise<void> {
 }
 
 async function friendbot(pub: string): Promise<void> {
-  const r = await fetch(`https://friendbot.stellar.org/?addr=${encodeURIComponent(pub)}`);
+  const r = await fetch(`https://friendbot.stellar.org/?addr=${encodeURIComponent(pub)}`, { signal: AbortSignal.timeout(30_000) });
   if (!r.ok) throw new Error("Friendbot didn't fund the setup key. Try again in a moment.");
 }
 
@@ -126,10 +158,16 @@ async function admitSetupKey(dep: Deployment, s: Session, onStep: (m: string) =>
   const tx = await kit.rules.add(createDefaultContext(), name, [createEd25519Signer(dep.contracts.ED25519_VERIFIER, key.rawPublicKey())], new Map(), latest + 60);
   const res = await kit.signAndSubmitAdmin(tx);
   if (!res.success) throw new Error(reason(res.error));
-  const rules = await kit.rules.getAll(createDefaultContext());
-  const mine = rules.filter((r) => r.name === name).sort((a, b) => b.id - a.id)[0];
-  if (!mine) throw new Error("The setup rule was added but couldn't be found again.");
-  return { key, rule: mine.id };
+  // The simulation that preceded the signature already holds the new rule and
+  // its id. Confirm it on-chain; if that read misses, scan the recent ids.
+  // (get_context_rules_count counts active rules, so it isn't the next id.)
+  const isMine = async (id: number): Promise<boolean> =>
+    (await chain.read<{ name?: string }>(s.contractId, "get_context_rule", [sv.u32(id)]).catch(() => null))?.name === name;
+  const simulated = Number((tx.result as { id?: number } | undefined)?.id ?? -1);
+  if (simulated >= 0 && (await isMine(simulated))) return { key, rule: simulated };
+  const active = Number(await chain.read<number>(s.contractId, "get_context_rules_count", []));
+  for (let id = active + 24; id >= 0; id--) if (await isMine(id)) return { key, rule: id };
+  throw new Error("The setup rule was added but couldn't be found again.");
 }
 
 async function dropSetupKey(dep: Deployment, s: Session, key: Keypair, rule: number): Promise<void> {
@@ -155,6 +193,7 @@ export async function hire(dep: Deployment, s: Session, o: HireOptions, onStep: 
     onStep("Handing the account to the agent…");
     const r = await fetch(`${AGENT_URL}/account`, {
       method: "POST",
+      signal: AbortSignal.timeout(60_000),
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ account: s.contractId, rules }),
     });
