@@ -19,7 +19,7 @@ const SHOW_H = 60;
 export function CoinMarquee() {
   const row = [...COINS, ...COINS];
   return (
-    <section aria-label="Stablecoins Par watches" className="marquee relative mx-auto max-w-[1180px] overflow-hidden py-12">
+    <section aria-label="Stablecoins Par watches" className="page-w marquee relative overflow-hidden py-12">
       <ul className="marquee-track flex w-max items-center gap-[clamp(3rem,7vw,6.5rem)] pr-[clamp(3rem,7vw,6.5rem)]">
         {row.map((c, i) => (
           <li key={`${c.name}-${i}`} aria-hidden={i >= COINS.length} className="shrink-0">

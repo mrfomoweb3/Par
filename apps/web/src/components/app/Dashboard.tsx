@@ -51,7 +51,7 @@ export function Dashboard() {
   return (
     <div className="min-h-dvh">
       <header className="border-b border-line">
-        <div className="mx-auto flex h-[72px] max-w-[1320px] items-center justify-between gap-6 px-6">
+        <div className="page-x flex h-[72px] items-center justify-between gap-6">
           <div className="flex items-center gap-8">
             <Link href="/" className="flex items-center gap-3 text-[16px]" aria-label="Par home">
               <ParMark className="h-[26px] w-auto" />
@@ -90,7 +90,7 @@ export function Dashboard() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1320px] px-6 pb-20 pt-8">
+      <main className="page-x pb-20 pt-8">
         {conn === "offline" && (
           <div className="mb-6 rounded-[var(--radius-card)] bg-alarm/10 px-5 py-4 text-[14px] ring-1 ring-inset ring-alarm/30">
             <p className="text-paper">The agent is not reachable.</p>

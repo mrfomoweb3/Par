@@ -13,7 +13,7 @@ const links: { label: string; href: string; menu?: boolean }[] = [
 export function Nav({ section = "Treasury" }: { section?: string }) {
   return (
     <header className="relative z-20">
-      <nav className="mx-auto flex h-[96px] max-w-[1180px] items-center justify-between px-6 md:px-10">
+      <nav className="page-x flex h-[96px] items-center justify-between">
         <Link href="/" className="group flex items-center gap-3.5 text-[17px] text-paper" aria-label="Par home">
           <ParMark className="h-[30px] w-auto transition-transform duration-500 ease-[var(--ease-out-expo)] group-hover:rotate-[-8deg]" />
           <span className="font-normal tracking-[-0.01em] text-paper/95">/ {section}</span>

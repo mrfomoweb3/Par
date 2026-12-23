@@ -101,7 +101,7 @@ export function Onboarding() {
   return (
     <div className="min-h-dvh">
       <header className="border-b border-line">
-        <div className="mx-auto flex h-[72px] max-w-[1320px] items-center justify-between px-6">
+        <div className="page-x flex h-[72px] items-center justify-between">
           <Link href="/" className="flex items-center gap-3 text-[16px]" aria-label="Par home">
             <ParMark className="h-[26px] w-auto" />
             <span className="text-paper/95">/ Get started</span>

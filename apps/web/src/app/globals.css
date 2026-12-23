@@ -133,3 +133,16 @@ a {
     scroll-behavior: auto;
   }
 }
+
+/* One page column for every screen: grows to 1440px, side padding scales with the viewport. */
+@utility page-w {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+}
+@utility page-x {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding-inline: clamp(1.5rem, 4vw, 4.5rem);
+}

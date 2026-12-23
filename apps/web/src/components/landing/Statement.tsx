@@ -61,7 +61,7 @@ export function Statement() {
   const lit = (0.42 + progress * 0.75) * WORDS.length;
 
   return (
-    <section className="mx-auto max-w-[1180px] px-6 pb-36 pt-10 md:px-10">
+    <section className="page-x pb-36 pt-10">
       <p
         ref={ref}
         className="mx-auto max-w-[22ch] text-center text-[clamp(2.1rem,4.9vw,4rem)] leading-[1.24] font-normal tracking-[-0.03em] text-balance md:max-w-none"

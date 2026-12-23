@@ -40,7 +40,7 @@ export default function Landing() {
       <Nav />
 
       {/* Hero */}
-      <section className="mx-auto max-w-[1180px] px-6 pt-10 md:px-10 md:pt-16">
+      <section className="page-x pt-10 md:pt-16">
         <div className="grid items-end gap-10 md:grid-cols-[1.05fr_1fr_auto] md:gap-12">
           <h1 className="rise text-[clamp(3.4rem,7.2vw,5.6rem)] leading-[1.02] font-normal tracking-[-0.035em]">
             Keep Every
@@ -67,7 +67,7 @@ export default function Landing() {
             width={2600}
             height={1733}
             priority
-            sizes="(min-width: 1180px) 1100px, 100vw"
+            sizes="(min-width: 1440px) 1300px, 100vw"
             className="h-[min(78vh,600px)] min-h-[460px] w-full object-cover object-[50%_42%]"
           />
           <div
@@ -102,7 +102,7 @@ export default function Landing() {
       <Statement />
 
       {/* How it works */}
-      <section id="how" className="mx-auto max-w-[1180px] scroll-mt-10 px-6 pb-36 md:px-10">
+      <section id="how" className="page-x scroll-mt-10 pb-36">
         <h2 className="max-w-[18ch] text-[clamp(2.2rem,4.4vw,3.5rem)] leading-[1.08] font-normal tracking-[-0.035em]">
           A treasurer that never sleeps — and never holds the keys
         </h2>
@@ -117,7 +117,7 @@ export default function Landing() {
       </section>
 
       {/* Proof */}
-      <section id="proof" className="mx-auto max-w-[1180px] scroll-mt-10 px-6 pb-36 md:px-10">
+      <section id="proof" className="page-x scroll-mt-10 pb-36">
         <div className="grid gap-14 md:grid-cols-[1fr_1.1fr] md:gap-20">
           <div>
             <h2 className="max-w-[14ch] text-[clamp(2.2rem,4.4vw,3.5rem)] leading-[1.08] font-normal tracking-[-0.035em]">
@@ -155,7 +155,7 @@ export default function Landing() {
 
       {/* Closing */}
       <section className="border-t border-line">
-        <div className="mx-auto flex max-w-[1180px] flex-col gap-12 px-6 py-24 md:flex-row md:items-end md:justify-between md:px-10">
+        <div className="page-x flex flex-col gap-12 py-24 md:flex-row md:items-end md:justify-between">
           <ParWordmark className="h-[clamp(4.5rem,11vw,8.5rem)] w-auto" />
           <div className="flex flex-col items-start gap-6 md:items-end">
             <p className="max-w-[30ch] text-[18px] leading-[1.6] text-mute md:text-right">
@@ -166,7 +166,7 @@ export default function Landing() {
             </PillLink>
           </div>
         </div>
-        <footer className="mx-auto flex max-w-[1180px] flex-wrap justify-between gap-4 px-6 pb-10 text-[13px] text-dim md:px-10">
+        <footer className="page-x flex flex-wrap justify-between gap-4 pb-10 text-[13px] text-dim">
           <span>Built on Stellar smart accounts, four oracles and StableSwap pools.</span>
           <span>
             Photo:{" "}
