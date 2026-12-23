@@ -49,3 +49,19 @@ Smart Account Kit 0.11.1 recommends the stellar-accounts v0.8.0 account build
 | `next` | 16.5.3 |
 | `zod` | 4.6.7 |
 | `pino` | 10.4.0 |
+| `fastify` | 5.12.10 (+ `@fastify/cors` 11.4.3) |
+| `pg` | 8.23.1 |
+| `@langchain/core` | 1.5.7 |
+| `react` / `tailwindcss` / `typescript` | 19.3.1 / 4.3.5 / ~6.0.2 |
+
+### API notes (verified in the installed type definitions)
+
+- **Anthropic SDK 1.25.0.** Tools are `betaZodTool` from `@anthropic-ai/sdk/helpers/beta/zod`; the loop is `client.beta.messages.toolRunner({ ..., max_iterations })`. Model `claude-opus-5-5`: thinking is always adaptive (no `thinking` param), depth via `output_config.effort` (Par uses `low` for routine AMBER calls), no forced `tool_choice`. Refusal fallbacks are on: beta `server-side-fallback-2026-07-01` with `fallbacks: "default"`. `stop_details` is a union, so `.type === "refusal"` is checked before reading `.category`.
+- **LangGraph 1.8.2.** `Annotation.Root` + `StateGraph` + `addConditionalEdges`. A node may not share a name with a state key, so the routing field is `next`, not `route`.
+- **mem0ai 3.3.1.** `MemoryClient.add(messages, { userId, agentId, infer })` and `search(query, { filters, topK })` → `{ results }`. Used only when `MEM0_API_KEY` is set; otherwise lessons live in Postgres (or memory).
+- **stellar-sdk 17.5.** XDR objects use properties, not getters, in several places (`resultXdr`), and `simulateTransaction(tx, undefined, "enforce")` runs `__check_auth` for real; Par's precheck is that enforced simulation.
+
+### Deviations from the build spec
+
+- **No generated `packages/bindings`.** The contracts' surface is small, so `@par/chain` wraps `invoke`/`read` with typed `ScVal` helpers instead; every call still goes simulate (record) → sign → simulate (enforce) → submit.
+- **Blend fallback.** Blend testnet pools could not be relied on for a scripted bank run, so yield uses Par's own `yield-vault` (**testnet mock**, labelled everywhere). GuardPolicy already understands Blend's `submit` request types (supply/withdraw only, never borrow), so pointing it at Blend is a config change.

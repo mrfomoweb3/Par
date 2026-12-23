@@ -37,6 +37,13 @@ Network: **Stellar testnet** (protocol 30). Regenerate with `pnpm deploy`.
 | WebAuthn verifier | [`CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F`](https://stellar.expert/explorer/testnet/contract/CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F) |
 | Headless demo account | [`CBBWUSLSDOIRXHGMT7QFFUCGUQRHHYXKSZRF5YSJWOEHNU5QBH7WAL2S`](https://stellar.expert/explorer/testnet/contract/CBBWUSLSDOIRXHGMT7QFFUCGUQRHHYXKSZRF5YSJWOEHNU5QBH7WAL2S) | owner key stands in for a passkey (CLI demo only) |
 
+## Mainnet (read-only shadow mode)
+
+| Component | ID | Note |
+|---|---|---|
+| Reflector oracle (Stellar assets) | [`CALI2BYU2JE6WVRUFYTS6MSBNEHGJ35P4AVCZYF3B6QOE3QKOB2PLE6M`](https://stellar.expert/explorer/public/contract/CALI2BYU2JE6WVRUFYTS6MSBNEHGJ35P4AVCZYF3B6QOE3QKOB2PLE6M) | SEP-40, 14 decimals, 300 s resolution, base = USDC. Verified on-chain (`decimals`, `base`, `assets`). Read every 60 s; nothing is ever sent to mainnet. |
+| RPC | `https://mainnet.sorobanrpc.com` | |
+
 ## Keys (public)
 
 | Role | Address |
