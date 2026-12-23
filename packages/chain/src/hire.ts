@@ -70,6 +70,8 @@ export async function hireAgent(
   agentPublic: string,
   o: HireOptions = DEFAULT_HIRE,
   onStep?: (msg: string) => void,
+  /** The owner-side rule that authorises wallet admin: 0 (Default) headless, or the web flow's short-lived setup rule. */
+  ownerRule = 0,
 ): Promise<Record<string, number>> {
   const ownerSigner = new Ed25519Signer(owner, d.ED25519_VERIFIER);
   const latest = await chain.latestLedger();
@@ -91,8 +93,7 @@ export async function hireAgent(
         sv.vec([agentSigner(d, agentPublic)]),
         policies,
       ],
-      // The owner's Default rule (id 0) covers wallet administration.
-      auth: { account, signer: ownerSigner, role: "owner", ruleFor: () => 0 },
+      auth: { account, signer: ownerSigner, role: "owner", ruleFor: () => ownerRule },
     });
     if (!r.ok) throw new Error(`add_context_rule ${t.name} failed at ${r.stage}: ${r.error?.message ?? r.detail.slice(0, 400)}`);
     const rule = r.returnValue as { id: number };

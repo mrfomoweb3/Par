@@ -1,6 +1,6 @@
 /** Boots the Par agent: store, memory, chain readers, the LangGraph loop, shadow mode, API. */
 import { resolve } from "node:path";
-import { Chain, decodeRules, parseEnvFile, repoRoot, tryLoadDeployed } from "@par/chain";
+import { CANONICAL, Chain, decodeRules, encodeRules, parseEnvFile, repoRoot, sv, tryLoadDeployed, type Deployed } from "@par/chain";
 import { TESTNET_ASSETS } from "@par/shared";
 import { startApi } from "./api.js";
 import { runAttack } from "./attack.js";
@@ -13,7 +13,7 @@ import { log } from "./log.js";
 import { MarketSim } from "./market-sim.js";
 import { Lessons } from "./memory.js";
 import { Observer } from "./observe.js";
-import { Owner } from "./owner.js";
+import { Owner, persistDeployed } from "./owner.js";
 import { Reasoner } from "./reason.js";
 import { PegHistory } from "./score.js";
 import { REFLECTOR_MAINNET_DEFAULT, Shadow } from "./shadow.js";
@@ -50,32 +50,41 @@ async function main(): Promise<void> {
   // ---- testnet live loop
   const d = tryLoadDeployed(root);
   const deployedFile = parseEnvFile(resolve(root, ".env.deployed"));
-  const rules = decodeRules(deployedFile.AGENT_RULES);
-  const account = d?.DEMO_ACCOUNT ?? "";
   const chain = new Chain();
   const claude = hasClaudeCredentials();
   if (!claude) log.warn("No Claude credentials: AMBER decisions use the labelled rule-based fallback");
 
   let sim: MarketSim | null = null;
-  let executor: Executor | null = null;
-  let owner: Owner | null = null;
+  if (env.AGENT_MODE === "live" && d && env.ADMIN_SECRET_KEY && env.MM_SECRET_KEY && env.DEMO_CONTROLS) {
+    sim = new MarketSim(env.ADMIN_SECRET_KEY, env.MM_SECRET_KEY, (text) => bus.think(bus.state?.tick ?? 0, "observe", text));
+    if (env.FEEDER) sim.startFeeder(env.FEEDER_MS);
+    stops.push(() => sim?.stop());
+  }
 
-  if (env.AGENT_MODE === "live" && d && account) {
-    if (env.AGENT_SECRET_KEY) executor = new Executor(chain, d, account, env.AGENT_SECRET_KEY, rules);
-    if (env.ADMIN_SECRET_KEY && env.MM_SECRET_KEY && env.DEMO_CONTROLS) {
-      sim = new MarketSim(env.ADMIN_SECRET_KEY, env.MM_SECRET_KEY, (text) => bus.think(bus.state?.tick ?? 0, "observe", text));
-      if (env.FEEDER) sim.startFeeder(env.FEEDER_MS);
-      stops.push(() => sim?.stop());
-    }
-    if (env.OWNER_SECRET_KEY) owner = new Owner(chain, d, account, env.OWNER_SECRET_KEY, d.AGENT_PUBLIC_KEY, rules);
+  /** One watched account: its observer, executor and tick loop. Replaced when a new account hires Par. */
+  interface Live {
+    account: string;
+    rules: Record<string, number>;
+    executor: Executor | null;
+    owner: Owner | null;
+    stop: () => void;
+  }
+  let live: Live | null = null;
 
+  const startLive = (deployed: Deployed, account: string, rules: Record<string, number>): Live => {
+    const executor = env.AGENT_SECRET_KEY ? new Executor(chain, deployed, account, env.AGENT_SECRET_KEY, rules) : null;
+    // The headless demo account's owner key stands in for a passkey; web accounts revoke with their own passkey.
+    const owner =
+      env.OWNER_SECRET_KEY && account === deployed.DEMO_ACCOUNT
+        ? new Owner(chain, deployed, account, env.OWNER_SECRET_KEY, deployed.AGENT_PUBLIC_KEY, rules)
+        : null;
     const lessons = new Lessons(store, env.MEM0_API_KEY, account);
     const graph = buildGraph({
       mode: env.AGENT_MODE,
       account,
-      observer: new Observer(chain, d, account, rules),
+      observer: new Observer(chain, deployed, account, rules),
       executor,
-      reasoner: new Reasoner(chain, d, env.PAR_MODEL, env.PAR_REASON_EFFORT, claude),
+      reasoner: new Reasoner(chain, deployed, env.PAR_MODEL, env.PAR_REASON_EFFORT, claude),
       lessons,
       incidents: new Incidents(),
       store,
@@ -85,9 +94,10 @@ async function main(): Promise<void> {
       soft,
     });
 
-    let tick = 0;
+    let tick = bus.state?.tick ?? 0;
     let failures = 0;
     let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const loop = async (): Promise<void> => {
       if (stopped) return;
       tick++;
@@ -99,19 +109,47 @@ async function main(): Promise<void> {
         log.error({ err: String(e), tick }, "tick failed");
         bus.think(tick, "error", `Tick failed (${String(e instanceof Error ? e.message : e).slice(0, 160)}); retrying.`);
       }
+      if (stopped) return;
       // Back off on repeated RPC failures, up to a minute.
       const wait = Math.min(60_000, env.TICK_MS * 2 ** Math.min(failures, 4));
-      const t = setTimeout(() => void loop(), wait);
-      stops.push(() => clearTimeout(t));
+      timer = setTimeout(() => void loop(), wait);
     };
-    stops.push(() => {
-      stopped = true;
-    });
     void loop();
     log.info({ account, rules: Object.keys(rules).length, claude, memory: lessons.backend, store: store.kind }, "live loop started (testnet)");
+    return {
+      account,
+      rules,
+      executor,
+      owner,
+      stop: () => {
+        stopped = true;
+        if (timer) clearTimeout(timer);
+      },
+    };
+  };
+
+  const watched = deployedFile.WATCH_ACCOUNT ?? d?.DEMO_ACCOUNT ?? "";
+  if (env.AGENT_MODE === "live" && d && watched) {
+    live = startLive(d, watched, decodeRules(deployedFile.AGENT_RULES));
   } else if (env.AGENT_MODE === "live") {
-    log.warn("No deployment found (.env.deployed) or no DEMO_ACCOUNT: running shadow mode only");
+    log.warn("No deployment found (.env.deployed) or no account to watch: running shadow mode only");
   }
+  stops.push(() => live?.stop());
+
+  /**
+   * A web account hired Par with its passkey. Every rule id is checked on-chain
+   * before the agent switches to it; it gains no power the chain didn't grant.
+   */
+  const watch = async (account: string, rules: Record<string, number>): Promise<void> => {
+    if (!d) throw new Error("no deployment");
+    const ids = Object.values(rules);
+    if (ids.length === 0) throw new Error("no rules given");
+    await Promise.all(ids.map((id) => chain.read(account, "get_context_rule", [sv.u32(id)])));
+    live?.stop();
+    live = startLive(d, account, { ...rules });
+    persistDeployed({ WATCH_ACCOUNT: account, AGENT_RULES: encodeRules(rules) });
+    bus.think(bus.state?.tick ?? 0, "route", `Now watching ${account.slice(0, 6)}…${account.slice(-4)} (${ids.length} permission rules verified on-chain).`);
+  };
 
   const stopApi = await startApi(env.PORT, {
     bus,
@@ -125,34 +163,40 @@ async function main(): Promise<void> {
     info: () => ({
       mode: env.AGENT_MODE,
       network: "testnet",
-      account: account || null,
+      account: live?.account ?? null,
       claude: claude ? env.PAR_MODEL : null,
       store: store.kind,
       memory: env.MEM0_API_KEY ? "mem0" : store.kind,
       feeder: Boolean(sim) && env.FEEDER,
-      agentKey: Boolean(executor),
+      agentKey: Boolean(live?.executor),
       shadow: { oracle: env.REFLECTOR_MAINNET ?? REFLECTOR_MAINNET_DEFAULT, readings: shadow.readings, error: shadow.lastError },
     }),
     attack:
-      executor && d && env.ATTACKER_PUBLIC_KEY
+      d && env.AGENT_SECRET_KEY && env.ATTACKER_PUBLIC_KEY
         ? async (name) => {
-            const tx = await runAttack(chain, d, executor as Executor, env.ATTACKER_PUBLIC_KEY ?? "", name);
+            const exec = live?.executor;
+            if (!exec) throw new Error("no account is being watched");
+            const tx = await runAttack(chain, d, exec, env.ATTACKER_PUBLIC_KEY ?? "", name);
             bus.tx(tx);
             void store.tx(tx).catch(() => undefined);
             bus.think(bus.state?.tick ?? 0, "act", `${tx.summary} → ${tx.status}${tx.error ? `: ${tx.error.name} — ${tx.error.message}` : ""}`);
             return tx;
           }
         : null,
-    revoke: owner
+    revoke: env.OWNER_SECRET_KEY
       ? async () => {
-          const n = await (owner as Owner).revoke((t) => bus.tx(t));
+          const owner = live?.owner;
+          if (!owner) throw new Error("this account is revoked with its owner's passkey, in the web app");
+          const n = await owner.revoke((t) => bus.tx(t));
           bus.think(bus.state?.tick ?? 0, "route", `Owner revoked the agent: ${n} permission rule(s) removed on-chain.`);
           return n;
         }
       : null,
-    rehire: owner
+    rehire: env.OWNER_SECRET_KEY
       ? async () => {
-          await (owner as Owner).rehire((m) => bus.think(bus.state?.tick ?? 0, "route", `rehire: ${m}`));
+          const owner = live?.owner;
+          if (!owner) throw new Error("this account hires Par with its owner's passkey, in the web app");
+          await owner.rehire((m) => bus.think(bus.state?.tick ?? 0, "route", `rehire: ${m}`));
         }
       : null,
     faucet: sim
@@ -161,6 +205,18 @@ async function main(): Promise<void> {
           await (sim as MarketSim).faucet(to, amounts);
         }
       : null,
+    watch,
+    deployment: () =>
+      d
+        ? {
+            network: "testnet",
+            rpcUrl: CANONICAL.testnet.rpcUrl,
+            passphrase: CANONICAL.testnet.passphrase,
+            contracts: d,
+            watching: live?.account ?? null,
+            faucet: Boolean(sim),
+          }
+        : null,
   });
   log.info({ port: env.PORT }, "api listening");
 

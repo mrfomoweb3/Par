@@ -72,6 +72,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@par/chain':
+        specifier: workspace:*
+        version: link:../../packages/chain
       '@par/shared':
         specifier: workspace:*
         version: link:../../packages/shared

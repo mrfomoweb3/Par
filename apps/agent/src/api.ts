@@ -28,6 +28,10 @@ export interface ApiDeps {
   revoke: (() => Promise<number>) | null;
   rehire: (() => Promise<void>) | null;
   faucet: ((to: string) => Promise<void>) | null;
+  /** Switch the agent to an account that hired it (rule ids verified on-chain). */
+  watch: (account: string, rules: Record<string, number>) => Promise<void>;
+  /** Public contract IDs for the web app's onboarding. */
+  deployment: () => Record<string, unknown> | null;
   demoControls: boolean;
   adminToken: string | undefined;
   corsOrigin: string;
@@ -37,6 +41,12 @@ const SoftPolicy = z.object({ amberActMin: z.number().int().min(30).max(69) }).s
 const Depeg = z.object({ asset: z.string().default("tPYUSD"), to: z.number().min(0.5).max(0.999).default(0.88), overSecs: z.number().int().min(20).max(600).default(90) });
 const Outage = z.object({ oracle: z.number().int().min(0).max(3).default(1) });
 const Bankrun = z.object({ asset: z.string().default("tUSDC") });
+const Watch = z
+  .object({
+    account: z.string().regex(/^C[A-Z2-7]{55}$/),
+    rules: z.record(z.string().regex(/^C[A-Z2-7]{55}$/), z.number().int().min(0)),
+  })
+  .strict();
 const Faucet = z.object({ to: z.string().regex(/^[GC][A-Z2-7]{55}$/) });
 
 export async function startApi(port: number, deps: ApiDeps): Promise<() => Promise<void>> {
@@ -68,6 +78,25 @@ export async function startApi(port: number, deps: ApiDeps): Promise<() => Promi
     scenario: deps.sim?.status ?? null,
     info: deps.info(),
   }));
+
+  app.get("/deployment", async (_req, reply) => {
+    const dep = deps.deployment();
+    return dep ?? reply.code(503).send({ error: "no testnet deployment" });
+  });
+
+  // Testnet demo: any visitor's new account can take over the single agent.
+  // Gated like the other demo controls; see SECURITY.md.
+  app.post("/account", async (req, reply) => {
+    if (!admin(req, reply)) return reply;
+    const b = Watch.safeParse(req.body);
+    if (!b.success) return reply.code(400).send({ error: b.error.issues });
+    try {
+      await deps.watch(b.data.account, b.data.rules);
+      return { watching: b.data.account };
+    } catch (e) {
+      return reply.code(409).send({ error: `could not verify the agent's rules on that account: ${String(e instanceof Error ? e.message : e).slice(0, 200)}` });
+    }
+  });
 
   app.get("/incidents", async () => ({ incidents: await deps.store.recentIncidents(50) }));
 

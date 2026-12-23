@@ -16,7 +16,7 @@ import {
 } from "smart-account-kit";
 import { decodeContractError, type DecodedError, type ErrorSource } from "@par/shared";
 import { preorder } from "./scval.js";
-import { CANONICAL } from "./config.js";
+import { CANONICAL } from "./canonical.js";
 
 /** Retries transient RPC failures (rate limits, dropped connections) with backoff. */
 export async function withRetry<T>(f: () => Promise<T>, attempts = 4, baseMs = 600): Promise<T> {

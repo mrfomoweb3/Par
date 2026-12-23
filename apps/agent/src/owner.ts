@@ -10,12 +10,20 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { Chain, Ed25519Signer, encodeRules, explorerTx, hireAgent, invoke, repoRoot, sv, type Deployed } from "@par/chain";
 import type { TxRecord } from "@par/shared";
 
-function persistRules(rules: Record<string, number>): void {
+/** Writes public keys (rule ids, watched account) into `.env.deployed`. */
+export function persistDeployed(updates: Record<string, string>): void {
   const path = resolve(repoRoot(), ".env.deployed");
   if (!existsSync(path)) return;
-  const lines = readFileSync(path, "utf8").split("\n").filter((l) => !l.startsWith("AGENT_RULES="));
-  lines.push(`AGENT_RULES=${encodeRules(rules)}`);
-  writeFileSync(path, lines.filter((l, i, a) => l !== "" || i < a.length - 1).join("\n") + "\n");
+  const keys = Object.keys(updates);
+  const lines = readFileSync(path, "utf8")
+    .split("\n")
+    .filter((l) => l !== "" && !keys.some((k) => l.startsWith(`${k}=`)));
+  for (const k of keys) lines.push(`${k}=${updates[k]}`);
+  writeFileSync(path, lines.join("\n") + "\n");
+}
+
+function persistRules(rules: Record<string, number>): void {
+  persistDeployed({ AGENT_RULES: encodeRules(rules) });
 }
 
 export class Owner {

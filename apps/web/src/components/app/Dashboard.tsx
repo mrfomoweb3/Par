@@ -169,7 +169,7 @@ export function Dashboard() {
                   <ChaosPanel post={post} scenario={snap.scenario} />
                 </Panel>
                 <Panel title="Your controls">
-                  <OwnerPanel post={post} paused={paused} revoked={revoked} />
+                  <OwnerPanel post={post} paused={paused} revoked={revoked} account={typeof snap.info?.account === "string" ? snap.info.account : null} />
                 </Panel>
               </div>
 

@@ -51,6 +51,8 @@ ed25519-signed auth entries through a smart account, including the drain attempt
 - The yield venue on testnet is our `yield-vault` (an ERC-4626-like mock with an admin-set utilization), standing in for Blend. GuardPolicy also understands Blend's `submit`.
 - The demo attack submits with a footprint borrowed from a valid swap so the transaction reaches the ledger; on a real network a stolen key could also simply be used for simulation-only probing, which costs nothing and reveals nothing beyond the public policy.
 - The agent server holds the agent key. Compromise of that server is the "key stolen" row above: bounded by the policy, not by trust in the server.
+- **One-signature hire uses a short-lived setup key.** Adding the agent's 11 rules takes 11 account-admin calls, so the owner's passkey signs one `Default` rule for a fresh ed25519 key generated in the browser tab, valid for ~60 ledgers (~5 minutes). That key adds the agent rules and then deletes its own rule; if the tab closes midway, the rule still expires. While it lives, that key is as powerful as the owner, so it never leaves the tab's memory and holds only Friendbot XLM. Revoke uses the same pattern.
+- **`POST /account` lets a web account take over the single demo agent.** The agent reads every rule id on-chain before switching, so it gains no power the account didn't grant, but anyone allowed past the demo gate can repoint it. It is gated like `/admin/*`.
 - `/admin/*` (chaos, attack, revoke for the demo account) exists for the testnet demo. Set `ADMIN_TOKEN` or `DEMO_CONTROLS=0` on any shared deployment.
 
 ## Reporting

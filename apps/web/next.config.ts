@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const config: NextConfig = {
-  transpilePackages: ["@par/shared"],
+  transpilePackages: ["@par/shared", "@par/chain"],
   reactStrictMode: true,
 };
 

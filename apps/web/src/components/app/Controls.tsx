@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { fetchDeployment, loadSession, revoke as passkeyRevoke, type Session } from "@/lib/onboard";
 import { ArrowUpRight, LoaderCircle, ShieldCheck, ShieldAlert } from "lucide-react";
 import type { TxRecord } from "@par/shared";
 import type { ScenarioStatus } from "@/lib/useAgent";
@@ -149,9 +151,27 @@ export function AttackPanel({ post }: { post: Post }) {
   );
 }
 
-export function OwnerPanel({ post, paused, revoked }: { post: Post; paused: boolean; revoked: boolean }) {
+export function OwnerPanel({ post, paused, revoked, account }: { post: Post; paused: boolean; revoked: boolean; account: string | null }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  // An account created in this browser is revoked with its own passkey.
+  const [session, setSession] = useState<Session | null>(null);
+  useEffect(() => setSession(loadSession()), []);
+  const mine = Boolean(session && account && session.contractId === account);
+  const revokeWithPasskey = async () => {
+    if (!session) return;
+    setBusy("passkey");
+    setNote(null);
+    try {
+      const dep = await fetchDeployment();
+      setSession(await passkeyRevoke(dep, session, (m) => setNote(m)));
+      setNote("Revoked on-chain: every agent rule is gone.");
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
   const go = async (path: string, label: string) => {
     setBusy(path);
     setNote(null);
@@ -171,7 +191,17 @@ export function OwnerPanel({ post, paused, revoked }: { post: Post; paused: bool
             Pause agent
           </Action>
         )}
-        {revoked ? (
+        {mine ? (
+          revoked ? (
+            <Link href="/start" className="inline-flex h-10 items-center rounded-full bg-paper px-5 text-[14px] text-ink hover:bg-[#e9e9e9]">
+              Re-hire agent
+            </Link>
+          ) : (
+            <Action tone="alarm" busy={busy === "passkey"} onClick={() => void revokeWithPasskey()}>
+              Revoke with passkey
+            </Action>
+          )
+        ) : revoked ? (
           <Action tone="light" busy={busy === "/admin/rehire"} onClick={() => void go("/admin/rehire", "Re-hire")}>
             Re-hire agent
           </Action>
