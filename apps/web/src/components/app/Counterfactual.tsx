@@ -34,7 +34,11 @@ export function Counterfactual({ incident }: { incident: Incident | null }) {
         </div>
       </dl>
       <p className="mt-4 text-[14px] text-calm">
-        {(incident.lossAvoidedUsd ?? 0) > 0.005 ? `${usd(incident.lossAvoidedUsd ?? 0)} kept at par` : "No losses so far"}
+        {(incident.lossAvoidedUsd ?? 0) > 0.005
+          ? `${usd(incident.lossAvoidedUsd ?? 0)} kept at par`
+          : (incident.passiveLossUsd ?? 0) > 0.005
+            ? "Par hasn't sold yet, so both lose the same. It sells at red risk."
+            : "No losses so far"}
       </p>
       {incident.actions.length > 0 && (
         <ul className="mt-4 space-y-1 text-[13px] text-mute">
