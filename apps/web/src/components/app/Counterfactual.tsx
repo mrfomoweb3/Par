@@ -15,6 +15,7 @@ export function Counterfactual({ incident }: { incident: Incident | null }) {
     );
   }
   const live = incident.endedAt === null;
+  const saved = incident.lossAvoidedUsd ?? 0;
   return (
     <div className="px-5 py-5">
       <div className="flex items-baseline justify-between">
@@ -30,16 +31,20 @@ export function Counterfactual({ incident }: { incident: Incident | null }) {
         </div>
         <div>
           <dt className="text-[12px] text-dim">With Par</dt>
-          <dd className="tabular mt-1 text-[28px] font-light tracking-[-0.02em]">{usd(-(incident.agentLossUsd ?? 0))}</dd>
+          <dd className={`tabular mt-1 text-[28px] font-light tracking-[-0.02em] ${saved > 0.005 ? "text-calm" : ""}`}>
+            {saved > 0.005 ? `+${usd(saved)}` : usd(0)}
+          </dd>
+          <dd className="mt-1 text-[12px] leading-[1.5] text-dim">
+            <span className="block">vs doing nothing</span>
+            {saved > 0.005 && <span className="block">Par's own loss {usd(incident.agentLossUsd ?? 0)}</span>}
+          </dd>
         </div>
       </dl>
-      <p className="mt-4 text-[14px] text-calm">
-        {(incident.lossAvoidedUsd ?? 0) > 0.005
-          ? `${usd(incident.lossAvoidedUsd ?? 0)} kept at par`
-          : (incident.passiveLossUsd ?? 0) > 0.005
-            ? "Par hasn't sold yet, so both lose the same. It sells at red risk."
-            : "No losses so far"}
-      </p>
+      {saved <= 0.005 && (
+        <p className="mt-4 text-[14px] text-mute">
+          {(incident.passiveLossUsd ?? 0) > 0.005 ? "Par hasn't sold yet. It sells when risk turns red." : "No losses so far."}
+        </p>
+      )}
       {incident.actions.length > 0 && (
         <ul className="mt-4 space-y-1 text-[13px] text-mute">
           {incident.actions.slice(0, 5).map((a, i) => (
