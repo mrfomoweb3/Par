@@ -28,7 +28,6 @@ export function ShadowView({ info, events }: { info: AgentInfo | null; events: S
         <p className="px-5 text-[13px] leading-[1.5] text-dim">
           Read-only. No key, no transactions. Prices come from the Reflector oracle on Stellar mainnet, quoted against USDC; asset names are read from each token contract.
         </p>
-        {info?.shadow.error && <p className="px-5 pt-3 text-[13px] text-amber">Last read failed: {info.shadow.error}</p>}
         <table className="mt-4 w-full text-left">
           <thead>
             <tr className="text-[12px] text-dim">

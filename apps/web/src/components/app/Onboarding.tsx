@@ -15,6 +15,7 @@ import {
   type Session,
 } from "@/lib/onboard";
 import { short } from "./format";
+import { toast } from "@/lib/toast";
 
 type StepState = "todo" | "active" | "done";
 
@@ -67,32 +68,48 @@ const input =
 
 export function Onboarding() {
   const [dep, setDep] = useState<Deployment | null>(null);
-  const [depErr, setDepErr] = useState<string | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [funded, setFunded] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const [log, setLog] = useState<string[]>([]);
   const [policy, setPolicy] = useState({ safeAsset: "tBILL", maxSlippageBps: 50, maxDailyUsd: 100_000, days: 30 });
 
   useEffect(() => {
     setSession(loadSession());
-    fetchDeployment()
-      .then(setDep)
-      .catch((e: unknown) => setDepErr(e instanceof Error ? e.message : String(e)));
+    // Keep trying until the agent answers; tell the user once, and again when it comes back.
+    let stopped = false;
+    let warned = false;
+    const load = () =>
+      fetchDeployment()
+        .then((d) => {
+          if (stopped) return;
+          setDep(d);
+          if (warned) toast.success("Connected to the Par agent");
+        })
+        .catch(() => {
+          if (stopped) return;
+          if (!warned) toast.error({ title: "Can't reach the Par agent", body: "Check that it's running. Retrying every 10 seconds." });
+          warned = true;
+          setTimeout(load, 10_000);
+        });
+    void load();
+    return () => {
+      stopped = true;
+    };
   }, []);
 
   const hired = Boolean(session?.rules);
   const steps: StepState[] = !session ? ["active", "todo", "todo"] : hired ? ["done", "done", "done"] : funded ? ["done", "done", "active"] : ["done", "active", "todo"];
 
-  const run = async (f: () => Promise<void>) => {
+  /** Runs a step behind one toast: loading while it works, then success or the error. */
+  const run = async (step: { working: string; done: { title: string; body?: string }; failed: string }, f: (progress: (m: string) => void) => Promise<void>) => {
     setBusy(true);
-    setErr(null);
+    const id = toast.loading(step.working);
     try {
-      await f();
+      await f((m) => toast.update(id, "loading", { title: step.working, body: m }));
+      toast.update(id, "success", step.done);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      toast.update(id, "error", { title: step.failed, body: e instanceof Error ? e.message : String(e) });
     } finally {
       setBusy(false);
     }
@@ -115,8 +132,6 @@ export function Onboarding() {
         <p className="mt-4 max-w-[58ch] text-[16px] leading-[1.55] text-mute">
           A passkey owns your account, so there is no seed phrase. Par gets a narrow permission that the chain enforces, and you can take it back with one tap.
         </p>
-
-        {depErr && <p className="mt-8 rounded-xl bg-alarm/10 px-4 py-3 text-[14px] text-alarm">{depErr}</p>}
 
         <ol className="mt-10">
           <Step
@@ -141,7 +156,10 @@ export function Onboarding() {
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!dep) return;
-                void run(async () => setSession(await createAccount(dep, name.trim() || "Par user")));
+                void run(
+                  { working: "Creating your account", done: { title: "Account created", body: "Your passkey owns it. Next, get test dollars." }, failed: "Couldn't create the account" },
+                  async () => setSession(await createAccount(dep, name.trim() || "Par user")),
+                );
               }}
             >
               <div className="min-w-[240px] flex-1">
@@ -162,11 +180,14 @@ export function Onboarding() {
                 busy={busy}
                 disabled={!session || !dep?.faucet}
                 onClick={() =>
-                  void run(async () => {
-                    if (!session) return;
-                    await getTestDollars(session.contractId);
-                    setFunded(true);
-                  })
+                  void run(
+                    { working: "Minting test dollars", done: { title: "Test dollars arrived", body: "1,000 each of tUSDC, tPYUSD, tUSDe and tUSDT0." }, failed: "Couldn't mint test dollars" },
+                    async () => {
+                      if (!session) return;
+                      await getTestDollars(session.contractId);
+                      setFunded(true);
+                    },
+                  )
                 }
               >
                 Get test dollars
@@ -191,8 +212,9 @@ export function Onboarding() {
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!dep || !session) return;
-                setLog([]);
-                void run(async () => {
+                void run(
+                  { working: "Hiring Par", done: { title: "Par is hired", body: "Its limits are on-chain. Open your treasury to watch it work." }, failed: "Couldn't hire Par" },
+                  async (progress) => {
                   const next = await hire(
                     dep,
                     session,
@@ -204,10 +226,11 @@ export function Onboarding() {
                       maxOracleAgeSecs: 900,
                       validForLedgers: policy.days * 17_280,
                     },
-                    (m) => setLog((l) => [...l, m]),
+                    progress,
                   );
                   setSession(next);
-                });
+                  },
+                );
               }}
             >
               <div className="grid gap-6 sm:grid-cols-2">
@@ -234,22 +257,10 @@ export function Onboarding() {
                 </Button>
                 <span className="text-[13px] text-dim">One passkey signature.</span>
               </div>
-              {log.length > 0 && (
-                <ul className="grid gap-1 text-[13px] tabular-nums text-mute" aria-live="polite">
-                  {log.map((m, i) => (
-                    <li key={i}>{m}</li>
-                  ))}
-                </ul>
-              )}
             </form>
           </Step>
         </ol>
 
-        {err && (
-          <p role="alert" className="mt-2 rounded-xl bg-alarm/10 px-4 py-3 text-[14px] leading-[1.5] text-alarm">
-            {err}
-          </p>
-        )}
 
         {hired && (
           <div className="mt-6 flex flex-wrap items-center gap-4 border-t border-line pt-8">

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { Toaster } from "@/components/Toaster";
 
 export const metadata: Metadata = {
   title: "Par · keeps your dollars at par",
@@ -15,7 +16,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className="min-h-dvh bg-ink text-paper">{children}</body>
+      <body className="min-h-dvh bg-ink text-paper">
+        {children}
+        <Toaster />
+      </body>
     </html>
   );
 }

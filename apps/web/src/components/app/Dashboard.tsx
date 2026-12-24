@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { useAgent } from "@/lib/useAgent";
+import { toast } from "@/lib/toast";
 import { ParMark } from "../ParMark";
 import { AssetsTable } from "./AssetsTable";
 import { AttackPanel, ChaosPanel, OwnerPanel } from "./Controls";
@@ -42,6 +43,22 @@ export function Dashboard() {
   const s = snap.state;
   const paused = snap.control.paused;
   const revoked = s?.agent.revoked ?? false;
+  // Connection changes and failed mainnet reads become notifications, once per change.
+  const wasOffline = useRef(false);
+  useEffect(() => {
+    if (conn === "offline" && !wasOffline.current) {
+      wasOffline.current = true;
+      toast.error({ title: "The agent is not reachable", body: "Start it with pnpm --filter @par/agent dev. This page reconnects on its own." });
+    } else if (conn === "live" && wasOffline.current) {
+      wasOffline.current = false;
+      toast.success("Reconnected to the agent");
+    }
+  }, [conn]);
+  const shadowError = snap.info?.shadow.error ?? null;
+  useEffect(() => {
+    if (shadowError && tab === "mainnet") toast.warning({ title: "Mainnet read failed", body: shadowError });
+  }, [shadowError, tab]);
+
   const status = conn === "offline" ? "Offline" : revoked ? "Revoked" : paused ? "Paused" : s ? "Watching" : "Connecting";
   const statusDot = conn === "offline" || revoked ? "bg-alarm" : paused ? "bg-amber" : "bg-calm";
   const held = s ? s.assets.filter((a) => a.wallet + a.inYield > 0.005) : [];
@@ -90,15 +107,6 @@ export function Dashboard() {
       </header>
 
       <main className="page-x pb-20 pt-8">
-        {conn === "offline" && (
-          <div className="mb-6 rounded-[var(--radius-card)] bg-alarm/10 px-5 py-4 text-[14px] ring-1 ring-inset ring-alarm/30">
-            <p className="text-paper">The agent is not reachable.</p>
-            <p className="mt-1 text-mute">
-              Start it with <code className="rounded bg-white/10 px-1.5 py-0.5 text-[13px]">pnpm --filter @par/agent dev</code>. This page reconnects on its own.
-            </p>
-          </div>
-        )}
-
         {tab === "mainnet" ? (
           <ShadowView info={snap.info} events={snap.shadow} />
         ) : !s ? (

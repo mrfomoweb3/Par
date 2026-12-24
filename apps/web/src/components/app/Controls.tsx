@@ -3,8 +3,9 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { fetchDeployment, loadSession, revoke as passkeyRevoke, type Session } from "@/lib/onboard";
-import { ArrowUpRight, LoaderCircle, ShieldCheck, ShieldAlert } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import type { TxRecord } from "@par/shared";
+import { toast } from "@/lib/toast";
 import type { ScenarioStatus } from "@/lib/useAgent";
 
 type Post = (path: string, body?: unknown) => Promise<{ ok: boolean; data: unknown }>;
@@ -45,15 +46,21 @@ const errorOf = (d: unknown): string => {
   return "request failed";
 };
 
+const SCENARIOS = {
+  depeg: { title: "Depeg started", body: "tPYUSD slides toward $0.88 over about 90 seconds. Watch Par's thoughts." },
+  outage: { title: "Oracle outage started", body: "One price feed goes silent. Par should keep its nerve." },
+  bankrun: { title: "Bank run started", body: "tUSDC yield vault withdrawals are draining." },
+  reset: { title: "Resetting the market", body: "Pools and oracles return to $1.00. Takes about 2 minutes." },
+} as const;
+
 export function ChaosPanel({ post, scenario }: { post: Post; scenario: ScenarioStatus | null }) {
   const [busy, setBusy] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
   const running = scenario?.running ?? false;
-  const go = async (name: string, body: unknown = {}) => {
+  const go = async (name: keyof typeof SCENARIOS, body: unknown = {}) => {
     setBusy(name);
-    setErr(null);
     const r = await post(`/admin/chaos/${name}`, body);
-    if (!r.ok) setErr(errorOf(r.data));
+    if (r.ok) toast.info(SCENARIOS[name]);
+    else toast.error({ title: `Couldn't start: ${SCENARIOS[name].title.toLowerCase()}`, body: errorOf(r.data) });
     setBusy(null);
   };
   return (
@@ -81,7 +88,6 @@ export function ChaosPanel({ post, scenario }: { post: Post; scenario: ScenarioS
           {scenario.step}
         </p>
       )}
-      {err && <p className="mt-3 text-[13px] text-alarm">{err}</p>}
     </div>
   );
 }
@@ -95,12 +101,21 @@ const ATTACKS: { name: string; label: string }[] = [
 
 export function AttackPanel({ post }: { post: Post }) {
   const [busy, setBusy] = useState<string | null>(null);
-  const [results, setResults] = useState<Record<string, TxRecord | string>>({});
-  const run = async (name: string) => {
+  const run = async (name: string, label: string) => {
     setBusy(name);
     const r = await post(`/admin/attack/${name}`);
     const tx = (r.data as { tx?: TxRecord }).tx;
-    setResults((s) => ({ ...s, [name]: r.ok && tx ? tx : errorOf(r.data) }));
+    if (!r.ok || !tx) toast.error({ title: "Couldn't run the attack", body: errorOf(r.data) });
+    else {
+      const link = tx.explorerUrl ? { href: tx.explorerUrl, linkLabel: tx.status === "success" ? "See the transaction" : "See the failed transaction" } : {};
+      if (tx.status === "success") toast.error({ title: "This attack went through", body: `${label}. That is a policy failure.`, ...link });
+      else
+        toast.success({
+          title: tx.status === "rejected" ? "Blocked on-chain" : "Blocked in simulation",
+          body: `${label}${tx.error ? `: ${tx.error.name} (#${tx.error.code}). ${tx.error.message}` : "."}`,
+          ...link,
+        });
+    }
     setBusy(null);
   };
   return (
@@ -109,51 +124,28 @@ export function AttackPanel({ post }: { post: Post }) {
         Pretend the agent went rogue. Each attempt is signed with the agent&apos;s real key and submitted anyway, so the refusal comes from the chain.
       </p>
       <ul className="mt-4 space-y-2.5">
-        {ATTACKS.map((a) => {
-          const res = results[a.name];
-          const tx = typeof res === "object" ? res : null;
-          return (
-            <li key={a.name} className="rounded-[14px] bg-white/[0.03] px-4 py-3 ring-1 ring-inset ring-line">
-              <div className="flex items-center justify-between gap-4">
-                <span className="text-[14px]">{a.label}</span>
-                <Action tone="alarm" busy={busy === a.name} disabled={busy !== null} onClick={() => void run(a.name)}>
-                  Try it
-                </Action>
-              </div>
-              {typeof res === "string" && <p className="mt-2 text-[13px] text-alarm">{res}</p>}
-              {tx && (
-                <div className="mt-2.5 flex items-start gap-2 text-[13px]">
-                  {tx.status === "success" ? (
-                    <ShieldAlert className="mt-px size-4 shrink-0 text-alarm" aria-hidden />
-                  ) : (
-                    <ShieldCheck className="mt-px size-4 shrink-0 text-calm" aria-hidden />
-                  )}
-                  <div>
-                    <p className={tx.status === "success" ? "text-alarm" : "text-paper/90"}>
-                      {tx.status === "success"
-                        ? "This went through. That is a policy failure."
-                        : `${tx.status === "rejected" ? "Rejected on-chain" : "Rejected in simulation"}${tx.error ? `: ${tx.error.name} (#${tx.error.code})` : ""}`}
-                    </p>
-                    {tx.error && <p className="text-dim">{tx.error.message}</p>}
-                    {tx.explorerUrl && (
-                      <a href={tx.explorerUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-mute underline decoration-white/25 hover:text-paper">
-                        See the failed transaction <ArrowUpRight className="size-3.5" aria-hidden />
-                      </a>
-                    )}
-                  </div>
-                </div>
-              )}
-            </li>
-          );
-        })}
+        {ATTACKS.map((a) => (
+          <li key={a.name} className="flex items-center justify-between gap-4 rounded-[14px] bg-white/[0.03] px-4 py-3 ring-1 ring-inset ring-line">
+            <span className="text-[14px]">{a.label}</span>
+            <Action tone="alarm" busy={busy === a.name} disabled={busy !== null} onClick={() => void run(a.name, a.label)}>
+              Try it
+            </Action>
+          </li>
+        ))}
       </ul>
     </div>
   );
 }
 
+const OWNER = {
+  "/pause": { verb: "pause the agent", done: { title: "Agent paused", body: "It keeps watching but won't act until you resume." } },
+  "/resume": { verb: "resume the agent", done: { title: "Agent resumed", body: "Par is acting on its own again." } },
+  "/admin/revoke": { verb: "revoke permission", done: { title: "Permission revoked on-chain", body: "Every agent rule is gone. Par can only watch." } },
+  "/admin/rehire": { verb: "re-hire the agent", done: { title: "Agent re-hired", body: "Its rules are back on the account." } },
+} as const;
+
 export function OwnerPanel({ post, paused, revoked, account }: { post: Post; paused: boolean; revoked: boolean; account: string | null }) {
   const [busy, setBusy] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
   // An account created in this browser is revoked with its own passkey.
   const [session, setSession] = useState<Session | null>(null);
   useEffect(() => setSession(loadSession()), []);
@@ -161,33 +153,33 @@ export function OwnerPanel({ post, paused, revoked, account }: { post: Post; pau
   const revokeWithPasskey = async () => {
     if (!session) return;
     setBusy("passkey");
-    setNote(null);
+    const id = toast.loading({ title: "Revoking with your passkey", body: "Waiting for the passkey signature." });
     try {
       const dep = await fetchDeployment();
-      setSession(await passkeyRevoke(dep, session, (m) => setNote(m)));
-      setNote("Revoked on-chain: every agent rule is gone.");
+      setSession(await passkeyRevoke(dep, session, (m) => toast.update(id, "loading", { title: "Revoking with your passkey", body: m })));
+      toast.update(id, "success", { title: "Permission revoked on-chain", body: "Every agent rule is gone. Par can only watch." });
     } catch (e) {
-      setNote(e instanceof Error ? e.message : String(e));
+      toast.update(id, "error", { title: "Couldn't revoke", body: e instanceof Error ? e.message : String(e) });
     } finally {
       setBusy(null);
     }
   };
-  const go = async (path: string, label: string) => {
+  const go = async (path: keyof typeof OWNER) => {
     setBusy(path);
-    setNote(null);
     const r = await post(path);
-    setNote(r.ok ? `${label}: done` : `${label}: ${errorOf(r.data)}`);
+    if (r.ok) toast.success(OWNER[path].done);
+    else toast.error({ title: `Couldn't ${OWNER[path].verb}`, body: errorOf(r.data) });
     setBusy(null);
   };
   return (
     <div className="px-5 py-5">
       <div className="flex flex-wrap gap-2.5">
         {paused ? (
-          <Action tone="light" busy={busy === "/resume"} onClick={() => void go("/resume", "Resume")}>
+          <Action tone="light" busy={busy === "/resume"} onClick={() => void go("/resume")}>
             Resume agent
           </Action>
         ) : (
-          <Action busy={busy === "/pause"} onClick={() => void go("/pause", "Pause")}>
+          <Action busy={busy === "/pause"} onClick={() => void go("/pause")}>
             Pause agent
           </Action>
         )}
@@ -202,11 +194,11 @@ export function OwnerPanel({ post, paused, revoked, account }: { post: Post; pau
             </Action>
           )
         ) : revoked ? (
-          <Action tone="light" busy={busy === "/admin/rehire"} onClick={() => void go("/admin/rehire", "Re-hire")}>
+          <Action tone="light" busy={busy === "/admin/rehire"} onClick={() => void go("/admin/rehire")}>
             Re-hire agent
           </Action>
         ) : (
-          <Action tone="alarm" busy={busy === "/admin/revoke"} onClick={() => void go("/admin/revoke", "Revoke")}>
+          <Action tone="alarm" busy={busy === "/admin/revoke"} onClick={() => void go("/admin/revoke")}>
             Revoke permission
           </Action>
         )}
@@ -214,7 +206,6 @@ export function OwnerPanel({ post, paused, revoked, account }: { post: Post; pau
       <p className="mt-3 text-[13px] leading-[1.5] text-dim">
         Pause stops the agent acting; it keeps watching. Revoke removes its rules from your account on-chain, so even its key can do nothing.
       </p>
-      {note && <p className="mt-2 text-[13px] text-mute">{note}</p>}
     </div>
   );
 }
