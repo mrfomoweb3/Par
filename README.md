@@ -123,7 +123,7 @@ pnpm chaos reset
 
 **Tests:** `cargo test --workspace` (contracts, including GuardPolicy end to end) and `pnpm test` (risk math, StableSwap, error decoding, reflex and counterfactual).
 
-**Deploy:** the agent ships as a container ([apps/agent/Dockerfile](apps/agent/Dockerfile)). It runs on Railway at https://par-agent-production.up.railway.app ([railway.json](railway.json); set `RAILWAY_DOCKERFILE_PATH=apps/agent/Dockerfile` and the keys from `.env` and `.env.deployed` as service variables). [fly.toml](apps/agent/fly.toml) and `docker compose -f infra/docker-compose.yml up` (with Postgres) also work. Run one agent per account: two would both act. The web app deploys to Vercel with root directory `apps/web` and `NEXT_PUBLIC_AGENT_URL` pointing at the agent; set the agent's `CORS_ORIGIN` to the web URL.
+**Deploy:** the agent ships as a container ([apps/agent/Dockerfile](apps/agent/Dockerfile)). It runs on Railway at https://par-agent-production.up.railway.app ([railway.json](railway.json); set `RAILWAY_DOCKERFILE_PATH=apps/agent/Dockerfile` and the keys from `.env` and `.env.deployed` as service variables). [fly.toml](apps/agent/fly.toml) and `docker compose -f infra/docker-compose.yml up` (with Postgres) also work. Run one agent per account: two would both act. The web app is live at https://par-jet.vercel.app; it deploys to Vercel with root directory `apps/web` and `NEXT_PUBLIC_AGENT_URL` pointing at the agent; set the agent's `CORS_ORIGIN` to the web URL.
 
 **Claude for AMBER decisions:** set `ANTHROPIC_API_KEY`. Without it, AMBER uses the labelled rule-based fallback; RED never needs a model.
 

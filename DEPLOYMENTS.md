@@ -2,8 +2,9 @@
 
 Network: **Stellar testnet** (protocol 30). Regenerate with `pnpm deploy`.
 
-## Hosted agent
+## Live
 
+- Web app: https://par-jet.vercel.app (`/app` dashboard, `/start` onboarding).
 - API: https://par-agent-production.up.railway.app (`/health`, `/state`, `/stream`, `/deployment`). Testnet only; history is in memory and resets on redeploy.
 
 ## Par contracts (ours)
