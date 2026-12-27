@@ -2,6 +2,10 @@
 
 Network: **Stellar testnet** (protocol 30). Regenerate with `pnpm deploy`.
 
+## Hosted agent
+
+- API: https://par-agent-production.up.railway.app (`/health`, `/state`, `/stream`, `/deployment`). Testnet only; history is in memory and resets on redeploy.
+
 ## Par contracts (ours)
 
 | Contract | ID | Note |

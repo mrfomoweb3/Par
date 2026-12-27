@@ -1,0 +1,10 @@
+# Never upload secrets or local build output to Railway.
+.env
+.env.local
+**/node_modules
+**/.next
+**/dist
+target
+**/*.tsbuildinfo
+.impeccable
+apps/web/.impeccable
