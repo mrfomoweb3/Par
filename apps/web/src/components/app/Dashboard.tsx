@@ -48,7 +48,7 @@ export function Dashboard() {
   useEffect(() => {
     if (conn === "offline" && !wasOffline.current) {
       wasOffline.current = true;
-      toast.error({ title: "The agent is not reachable", body: "Start it with pnpm --filter @par/agent dev. This page reconnects on its own." });
+      toast.error({ title: "The agent is not reachable", body: "Check your connection. This page reconnects on its own." });
     } else if (conn === "live" && wasOffline.current) {
       wasOffline.current = false;
       toast.success("Reconnected to the agent");
