@@ -11,3 +11,6 @@ dist/
 test_snapshots/
 .impeccable/
 *.tsbuildinfo
+.vercel
+.env*
+!.env.example
