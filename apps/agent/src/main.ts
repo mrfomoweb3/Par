@@ -128,9 +128,10 @@ async function main(): Promise<void> {
     };
   };
 
-  const watched = deployedFile.WATCH_ACCOUNT ?? d?.DEMO_ACCOUNT ?? "";
+  // A hosted container has no .env.deployed at first: the watched account and its rules can come from env.
+  const watched = deployedFile.WATCH_ACCOUNT ?? process.env.WATCH_ACCOUNT ?? d?.DEMO_ACCOUNT ?? "";
   if (env.AGENT_MODE === "live" && d && watched) {
-    live = startLive(d, watched, decodeRules(deployedFile.AGENT_RULES));
+    live = startLive(d, watched, decodeRules(deployedFile.AGENT_RULES ?? process.env.AGENT_RULES));
   } else if (env.AGENT_MODE === "live") {
     log.warn("No deployment found (.env.deployed) or no account to watch: running shadow mode only");
   }

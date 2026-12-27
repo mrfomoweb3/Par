@@ -13,9 +13,8 @@ import type { TxRecord } from "@par/shared";
 /** Writes public keys (rule ids, watched account) into `.env.deployed`. */
 export function persistDeployed(updates: Record<string, string>): void {
   const path = resolve(repoRoot(), ".env.deployed");
-  if (!existsSync(path)) return;
   const keys = Object.keys(updates);
-  const lines = readFileSync(path, "utf8")
+  const lines = (existsSync(path) ? readFileSync(path, "utf8") : "")
     .split("\n")
     .filter((l) => l !== "" && !keys.some((k) => l.startsWith(`${k}=`)));
   for (const k of keys) lines.push(`${k}=${updates[k]}`);
