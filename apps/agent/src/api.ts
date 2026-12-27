@@ -16,6 +16,7 @@ import { ATTACKS, type AttackName } from "./attack.js";
 import type { Bus } from "./bus.js";
 import type { MarketSim } from "./market-sim.js";
 import type { Store } from "./store.js";
+import { streamClosed, streamOpened, touch } from "./activity.js";
 
 export interface ApiDeps {
   bus: Bus;
@@ -52,6 +53,10 @@ const Faucet = z.object({ to: z.string().regex(/^[GC][A-Z2-7]{55}$/) });
 export async function startApi(port: number, deps: ApiDeps): Promise<() => Promise<void>> {
   const app = Fastify({ logger: false });
   await app.register(cors, { origin: deps.corsOrigin.split(",").map((s) => s.trim()) });
+  // Any real visitor wakes the agent from idle mode; uptime checks on /health do not.
+  app.addHook("onRequest", async (req) => {
+    if (!req.url.startsWith("/health")) touch();
+  });
 
   const admin = (req: FastifyRequest, reply: FastifyReply): boolean => {
     if (!deps.demoControls) {
@@ -112,10 +117,12 @@ export async function startApi(port: number, deps: ApiDeps): Promise<() => Promi
     };
     if (deps.bus.state) send({ type: "state", state: deps.bus.state });
     const off = deps.bus.on(send);
+    streamOpened();
     const ping = setInterval(() => reply.raw.write(": ping\n\n"), 15_000);
     req.raw.on("close", () => {
       clearInterval(ping);
       off();
+      streamClosed();
     });
   });
 

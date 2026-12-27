@@ -21,6 +21,7 @@ import {
 } from "@par/chain";
 import { ORACLES, TESTNET_ASSETS, dumpFor, median } from "@par/shared";
 import { log } from "./log.js";
+import { pace } from "./activity.js";
 
 export type ScenarioName = "depeg" | "outage" | "bankrun" | "reset";
 
@@ -110,13 +111,14 @@ export class MarketSim {
     }
   }
 
-  startFeeder(everyMs: number): void {
+  /** Oracle answers expire after 900s: while idle, refresh just often enough that they never go stale. */
+  startFeeder(everyMs: number, idleMs = everyMs): void {
     const tick = async (): Promise<void> => {
       if (!this.status.running) {
         await this.refresh();
         log.info("testnet mock feeder: oracle answers refreshed");
       }
-      this.feederTimer = setTimeout(() => void tick(), everyMs);
+      this.feederTimer = setTimeout(() => void tick(), pace(everyMs, idleMs));
     };
     void tick();
   }

@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { CANONICAL, Chain, decodeRules, encodeRules, parseEnvFile, repoRoot, sv, tryLoadDeployed, type Deployed } from "@par/chain";
 import { TESTNET_ASSETS } from "@par/shared";
 import { startApi } from "./api.js";
+import { configureIdle, onWake, pace } from "./activity.js";
 import { runAttack } from "./attack.js";
 import { Bus } from "./bus.js";
 import { hasClaudeCredentials, loadEnv } from "./env.js";
@@ -27,6 +28,7 @@ async function main(): Promise<void> {
     if (!process.env[k] && fileEnv[k]) process.env[k] = fileEnv[k];
   }
   const env = loadEnv();
+  configureIdle(env.IDLE_AFTER_MS);
   log.level = env.LOG_LEVEL;
 
   const bus = new Bus();
@@ -40,12 +42,19 @@ async function main(): Promise<void> {
     bus.shadowEvent(e);
     void store.shadow(e).catch(() => undefined);
   });
+  let shadowTimer: ReturnType<typeof setTimeout> | null = null;
   const shadowLoop = async (): Promise<void> => {
+    if (shadowTimer) clearTimeout(shadowTimer);
+    shadowTimer = null;
     await shadow.tick();
-    const t = setTimeout(() => void shadowLoop(), 60_000);
-    stops.push(() => clearTimeout(t));
+    shadowTimer = setTimeout(() => void shadowLoop(), pace(60_000, env.IDLE_SHADOW_MS));
   };
   void shadowLoop();
+  stops.push(() => {
+    if (shadowTimer) clearTimeout(shadowTimer);
+  });
+  // Leaving idle mode: read mainnet now rather than at the end of a long idle wait.
+  stops.push(onWake(() => shadowTimer && void shadowLoop()));
 
   // ---- testnet live loop
   const d = tryLoadDeployed(root);
@@ -57,7 +66,7 @@ async function main(): Promise<void> {
   let sim: MarketSim | null = null;
   if (env.AGENT_MODE === "live" && d && env.ADMIN_SECRET_KEY && env.MM_SECRET_KEY && env.DEMO_CONTROLS) {
     sim = new MarketSim(env.ADMIN_SECRET_KEY, env.MM_SECRET_KEY, (text) => bus.think(bus.state?.tick ?? 0, "observe", text));
-    if (env.FEEDER) sim.startFeeder(env.FEEDER_MS);
+    if (env.FEEDER) sim.startFeeder(env.FEEDER_MS, env.IDLE_FEEDER_MS);
     stops.push(() => sim?.stop());
   }
 
@@ -100,6 +109,7 @@ async function main(): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const loop = async (): Promise<void> => {
       if (stopped) return;
+      timer = null; // non-null only while waiting, so a wake-up never starts a second tick
       tick++;
       try {
         await graph.invoke({ tick, raw: null, world: null, next: "idle", plan: null, planSource: null, report: null });
@@ -110,11 +120,19 @@ async function main(): Promise<void> {
         bus.think(tick, "error", `Tick failed (${String(e instanceof Error ? e.message : e).slice(0, 160)}); retrying.`);
       }
       if (stopped) return;
-      // Back off on repeated RPC failures, up to a minute.
-      const wait = Math.min(60_000, env.TICK_MS * 2 ** Math.min(failures, 4));
+      // Back off on repeated RPC failures, up to a minute; tick slower while nobody is watching.
+      const wait = Math.max(Math.min(60_000, env.TICK_MS * 2 ** Math.min(failures, 4)), pace(env.TICK_MS, env.IDLE_TICK_MS));
       timer = setTimeout(() => void loop(), wait);
     };
     void loop();
+    // A visitor arriving during an idle wait gets a fresh tick at once.
+    const offWake = onWake(() => {
+      if (timer && !stopped) {
+        clearTimeout(timer);
+        timer = null;
+        void loop();
+      }
+    });
     log.info({ account, rules: Object.keys(rules).length, claude, memory: lessons.backend, store: store.kind }, "live loop started (testnet)");
     return {
       account,
@@ -123,6 +141,7 @@ async function main(): Promise<void> {
       owner,
       stop: () => {
         stopped = true;
+        offWake();
         if (timer) clearTimeout(timer);
       },
     };

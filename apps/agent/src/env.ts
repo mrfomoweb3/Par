@@ -38,6 +38,14 @@ export const EnvSchema = z.object({
   /** Testnet mock price feeder keeps oracle answers fresh (they expire after 900s). */
   FEEDER: bool.default(true),
   FEEDER_MS: z.coerce.number().int().min(10_000).default(240_000),
+  /** Idle mode: after this long with no visitor and no open dashboard, slow down. 0 disables. */
+  IDLE_AFTER_MS: z.coerce.number().int().min(0).default(600_000),
+  /** Tick interval while idle: still watching, just less often. */
+  IDLE_TICK_MS: z.coerce.number().int().min(1_000).default(60_000),
+  /** Feeder interval while idle; must stay under the oracles' 900s expiry. */
+  IDLE_FEEDER_MS: z.coerce.number().int().min(10_000).max(850_000).default(780_000),
+  /** Mainnet shadow read interval while idle. */
+  IDLE_SHADOW_MS: z.coerce.number().int().min(60_000).default(900_000),
   /** Mainnet RPC for shadow mode. */
   MAINNET_RPC_URL: z.string().url().default("https://mainnet.sorobanrpc.com"),
   /** Mainnet Reflector oracle (shadow mode, read-only). */

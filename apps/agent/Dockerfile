@@ -8,10 +8,15 @@ WORKDIR /app
 COPY . .
 RUN pnpm install --frozen-lockfile --filter "@par/agent..." \
  && pnpm --filter @par/shared build \
- && pnpm --filter @par/chain build
+ && pnpm --filter @par/chain build \
+ && pnpm --filter @par/agent build
 
 # Secrets (AGENT_SECRET_KEY, ANTHROPIC_API_KEY, ...) come from the runtime env, never the image.
-# .env.deployed (public contract IDs) is baked in; any of its keys can be overridden by env.
+# Contract IDs come from .env.deployed when present, else from env (on Railway: service variables).
 ENV PORT=8787
+# Plain node on compiled JS: no pnpm or tsx process alongside it, about half the memory.
+# A capped heap keeps the V8 garbage collector from growing memory it doesn't need.
+ENV NODE_OPTIONS=--max-old-space-size=256
+WORKDIR /app/apps/agent
 EXPOSE 8787
-CMD ["pnpm", "--filter", "@par/agent", "start"]
+CMD ["node", "dist/main.js"]
