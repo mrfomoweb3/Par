@@ -1,3 +1,5 @@
+> **Original build plan, written before the code.** Some items were changed or cut while building. The [README](../README.md) describes what shipped; its "Claims and where to check them" table links each claim to code, tests and transactions.
+
 # Par: Build File
 
 > **Par keeps your dollars at par.** An autonomous AI treasurer on Stellar. It watches every dollar you hold, catches a stablecoin depeg before most humans notice, moves your money to safety on its own, and can never steal it.
