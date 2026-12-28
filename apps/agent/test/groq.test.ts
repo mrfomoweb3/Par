@@ -107,3 +107,25 @@ describe("Groq provider", () => {
     expect(resolveProvider({ PAR_PROVIDER: "groq", GROQ_API_KEY: undefined }, true)).toBeNull();
   });
 });
+
+describe("Groq rate limits", () => {
+  it("waits the time Groq asks for and retries", async () => {
+    let n = 0;
+    const fetchImpl = (async () => {
+      n++;
+      if (n === 1) return new Response(JSON.stringify({ error: { message: "Rate limit reached on tokens per minute" } }), { status: 429, headers: { "retry-after": "0" } });
+      return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    expect(await new GroqClient({ apiKey: "k", model: "m", fetchImpl }).complete("s", "u", 10)).toBe("ok");
+    expect(n).toBe(2);
+  });
+
+  it("gives up when the wait is too long, keeping Groq's message for the log", async () => {
+    const fetchImpl = (async () =>
+      new Response(JSON.stringify({ error: { message: "Rate limit reached on tokens per day" } }), { status: 429, headers: { "retry-after": "600" } })) as unknown as typeof fetch;
+    const err = await new GroqClient({ apiKey: "k", model: "m", fetchImpl }).complete("s", "u", 10).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(GroqError);
+    expect((err as GroqError).message).toBe("Groq rate limit");
+    expect((err as GroqError).detail).toMatch(/tokens per day/);
+  });
+});

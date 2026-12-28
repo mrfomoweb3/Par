@@ -13,7 +13,19 @@ import type { ToolDef } from "./reason.js";
 
 export const GROQ_BASE_URL = "https://api.groq.com/openai/v1";
 
-export class GroqError extends Error {}
+export class GroqError extends Error {
+  /** Groq's own message (for logs, not the dashboard). */
+  constructor(
+    message: string,
+    readonly detail = "",
+  ) {
+    super(message);
+  }
+}
+
+/** Longest wait we accept on a 429 before giving up (the whole AMBER decision has 45 s). */
+const MAX_RETRY_WAIT_S = 12;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 interface ToolCall {
   id: string;
@@ -74,7 +86,7 @@ export class GroqClient {
     return this.opts.model;
   }
 
-  private async chat(body: Record<string, unknown>): Promise<ChatResponse> {
+  private async chat(body: Record<string, unknown>, attempt = 0): Promise<ChatResponse> {
     let r: Response;
     try {
       r = await this.fetchImpl(`${this.baseUrl}/chat/completions`, {
@@ -87,17 +99,24 @@ export class GroqClient {
       throw new GroqError(e instanceof Error && e.name === "TimeoutError" ? "Groq timed out" : "Groq unreachable");
     }
     if (!r.ok) {
-      const detail = await r
+      const err = await r
         .json()
-        .then((j) => {
-          const err = (j as { error?: { message?: string; code?: string } }).error;
-          return err?.code ?? err?.message ?? "";
-        })
-        .catch(() => "");
-      if (r.status === 401) throw new GroqError("Groq rejected the API key");
-      if (r.status === 429) throw new GroqError("Groq rate limit");
-      if (r.status === 404 || /model_not_found|does not exist/i.test(String(detail))) throw new GroqError(`Groq model not available: ${this.opts.model}`);
-      throw new GroqError(`Groq API error ${r.status}${detail ? ` (${String(detail).slice(0, 80)})` : ""}`);
+        .then((j) => (j as { error?: { message?: string; code?: string } }).error ?? {})
+        .catch(() => ({}) as { message?: string; code?: string });
+      const detail = String(err.message ?? err.code ?? "").slice(0, 300);
+      if (r.status === 401) throw new GroqError("Groq rejected the API key", detail);
+      if (r.status === 429) {
+        // Groq says how long to wait; retry twice if that fits in the decision's budget.
+        const header = r.headers.get("retry-after");
+        const wait = header === null ? NaN : Number(header);
+        if (attempt < 2 && Number.isFinite(wait) && wait >= 0 && wait <= MAX_RETRY_WAIT_S) {
+          await sleep(wait * 1000 + 250);
+          return this.chat(body, attempt + 1);
+        }
+        throw new GroqError("Groq rate limit", detail);
+      }
+      if (r.status === 404 || /model_not_found|does not exist/i.test(`${err.code ?? ""} ${detail}`)) throw new GroqError(`Groq model not available: ${this.opts.model}`, detail);
+      throw new GroqError(`Groq API error ${r.status}`, detail);
     }
     return (await r.json()) as ChatResponse;
   }
@@ -116,7 +135,7 @@ export class GroqClient {
     let model = this.opts.model;
     let text = "";
     for (let i = 0; i < o.maxIterations; i++) {
-      const res = await this.chat({ messages, tools: specs, tool_choice: "auto", temperature: 0.2, max_completion_tokens: 4_096 });
+      const res = await this.chat({ messages, tools: specs, tool_choice: "auto", temperature: 0.2, max_completion_tokens: 2_048 });
       model = res.model ?? model;
       const msg = res.choices?.[0]?.message;
       text = msg?.content ?? "";

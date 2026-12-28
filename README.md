@@ -132,11 +132,11 @@ The hosted agent watches one account at a time, so the latest hire takes it over
 
 ```bash
 pnpm install
-pnpm test                 # 39 TypeScript tests: risk math, StableSwap, error decoding, reflex, counterfactual, Groq tool loop
+pnpm test                 # 41 TypeScript tests: risk math, StableSwap, error decoding, reflex, counterfactual, Groq tool loop
 cargo test --workspace    # 52 contract tests, 32 of them for GuardPolicy (including end to end through a real smart account)
 ```
 
-Passing looks like `Tests 22 passed` (shared) and `Tests 17 passed` (agent), and `test result: ok` for every contract crate. [CI](.github/workflows/ci.yml) runs both, plus clippy and typechecks, on every push.
+Passing looks like `Tests 22 passed` (shared) and `Tests 19 passed` (agent), and `test result: ok` for every contract crate. [CI](.github/workflows/ci.yml) runs both, plus clippy and typechecks, on every push.
 
 ### More checks without keys
 

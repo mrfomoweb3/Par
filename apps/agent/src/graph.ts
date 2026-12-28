@@ -278,7 +278,7 @@ export function buildGraph(deps: Deps) {
           score: asset?.risk.score ?? 0,
           reasons: asset?.risk.reasons ?? [],
           actions,
-          outcome: inc ? `Passive holder would have lost $${(inc.passiveLossUsd ?? 0).toFixed(2)} so far; Par's loss is $${(inc.agentLossUsd ?? 0).toFixed(2)}.` : "",
+          outcome: inc ? `So far, with the incident still open: a passive holder would be down $${(inc.passiveLossUsd ?? 0).toFixed(2)} and Par is down $${(inc.agentLossUsd ?? 0).toFixed(2)}. The comparison is final when the incident closes.` : "",
         })
         .then((text) => bus.think(s.tick, "llm", `Afterwards: ${text}`, "RED"));
     }

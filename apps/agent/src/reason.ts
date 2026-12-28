@@ -334,7 +334,7 @@ export class Reasoner {
       const plan = Plan.parse(sink.plan);
       return { plan, failure: null, toolCalls: sink.calls, model: r.model, ms: Date.now() - t0 };
     } catch (e) {
-      log.warn({ err: String(e) }, "reason step failed (Groq)");
+      log.warn({ err: String(e), detail: e instanceof GroqError ? e.detail : undefined }, "reason step failed (Groq)");
       const msg = e instanceof GroqError ? e.message : String(e instanceof Error ? e.message : e);
       return { plan: null, failure: msg, toolCalls: sink.calls, model: this.model, ms: Date.now() - t0 };
     }
@@ -350,7 +350,8 @@ export class Reasoner {
       `Par exited without waiting: ${context.actions.join(", ") || "no action was possible"}. ${context.outcome}`;
     const system =
       "You explain an automatic treasury action to a small-business owner after it happened. Two or three short sentences. " +
-      "Use only the facts given. No jargon, no hedging, no advice.";
+      "Use only the facts given. No jargon, no hedging, no advice. The incident may still be open: never say a loss was " +
+      "prevented, avoided or saved unless the facts state a saving.";
     if (this.groq) {
       try {
         const text = (await this.groq.complete(system, JSON.stringify(context), 400)).trim();
