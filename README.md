@@ -18,7 +18,7 @@ Par is an autonomous treasurer on Stellar for people and businesses that hold st
 
 ## Demo
 
-> 🎥 Demo video (2:43): _add link_
+> 🎥 **[Demo video (2:43)](https://x.com/xcessweb3/status/2137633345320386946)**
 
 **Live app:** https://par-jet.vercel.app (Stellar testnet, no wallet needed: a passkey creates your account)
 

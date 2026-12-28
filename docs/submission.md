@@ -7,7 +7,7 @@
 **Links**
 - Live app: https://par-jet.vercel.app
 - Repo: https://github.com/mrfomoweb3/Par
-- Demo video (2:43): VIDEO_LINK_PENDING
+- Demo video (2:43): https://x.com/xcessweb3/status/2137633345320386946
 - Contracts and transactions: DEPLOYMENTS.md and docs/demo-transactions.md in the repo
 
 ## The problem
