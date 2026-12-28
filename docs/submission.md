@@ -17,7 +17,7 @@ In March 2023, USDC traded at 87 cents over a weekend. Holders who weren't watch
 ## What Par does
 
 - **Watches** every dollar in a passkey smart account. For each coin it reads four oracles, the coin's trading pool and its yield vault, and scores depeg risk from 0 to 100.
-- **Acts by band.** GREEN: earn yield. AMBER: plan a partial exit while pools still pay close to $1. RED: a reflex exit with no model call, sold in chunks inside the on-chain slippage limit.
+- **Acts by band.** GREEN: hold and keep watching. AMBER: plan a partial exit while pools still pay close to $1. RED: a reflex exit with no model call, sold in chunks inside the on-chain slippage limit.
 - **Shows its work.** Every action is a real Stellar transaction, journaled on-chain with its plan hash. A counterfactual card compares Par's loss with a holder who did nothing, using live pool quotes.
 - **Can't steal, even if its key is stolen.** The agent signs through OpenZeppelin smart-account context rules checked by our GuardPolicy contract. Tokens can only go to approved pools or the yield vault, proceeds only back to the account, and there are daily and slippage caps and an expiry. The owner revokes everything with one passkey signature.
 
