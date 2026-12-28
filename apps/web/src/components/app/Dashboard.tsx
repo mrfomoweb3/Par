@@ -191,7 +191,7 @@ export function Dashboard() {
               </Panel>
               <Panel
                 title="What the agent is thinking"
-                aside={<span className="truncate text-[12px] text-dim">{snap.info?.claude ? snap.info.claude : "rule-based fallback"}</span>}
+                aside={<span className="truncate text-[12px] text-dim">{snap.info?.model ?? snap.info?.claude ?? "rule-based fallback"}</span>}
               >
                 <ThoughtStream thoughts={snap.thoughts} />
               </Panel>

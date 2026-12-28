@@ -1,5 +1,5 @@
 /**
- * reason: the AMBER path. Claude looks at the scored world through
+ * reason: the AMBER path. A model (Claude, or Groq as an alternative) looks at the scored world through
  * read-only tools, dry-runs candidate plans against the live policy, and
  * submits one strict plan (validated with the shared zod schema).
  *
@@ -10,6 +10,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
+import { GroqClient, GroqError } from "./groq.js";
 import { Chain, sv, type Deployed } from "@par/chain";
 import {
   Plan,
@@ -22,6 +23,17 @@ import {
 } from "@par/shared";
 import type { Executor } from "./executor.js";
 import { log } from "./log.js";
+
+/** A provider-neutral tool: Claude runs it through the SDK's tool runner, Groq through groq.ts. */
+export interface ToolDef<S extends z.ZodType = z.ZodType> {
+  name: string;
+  description: string;
+  inputSchema: S;
+  run: (input: z.infer<S>) => Promise<string>;
+}
+const tool = <S extends z.ZodType>(t: ToolDef<S>): ToolDef => t as unknown as ToolDef;
+
+export type ModelProvider = "claude" | "groq";
 
 const SYMBOLS = TESTNET_ASSETS.map((a) => a.symbol) as [string, ...string[]];
 const Symbol_ = z.enum(SYMBOLS);
@@ -60,14 +72,14 @@ Finish by calling submit_plan once. Use an empty actions list (or a single hold)
 shown to the account owner: two or three plain sentences, no jargon, naming the numbers that drove it.`;
 
 /** Builds the six read-only tools plus submit_plan for one AMBER decision. */
-function tools(chain: Chain, d: Deployed, world: WorldState, exec: Executor, sink: { plan: Plan | null; calls: string[] }) {
+function tools(chain: Chain, d: Deployed, world: WorldState, exec: Executor, sink: { plan: Plan | null; calls: string[] }): ToolDef[] {
   const idOf = (env: string): string => (d as Record<string, string>)[env] ?? "";
   const asset = (symbol: string) => world.assets.find((a) => a.symbol === symbol);
   const note = (s: string): void => {
     sink.calls.push(s);
   };
 
-  const quoteSwap = betaZodTool({
+  const quoteSwap = tool({
     name: "quote_swap",
     description:
       "Live pool quote for swapping `amount` units of asset_in into asset_out (routes through tUSDC when neither side is tUSDC). " +
@@ -104,7 +116,7 @@ function tools(chain: Chain, d: Deployed, world: WorldState, exec: Executor, sin
     },
   });
 
-  const oraclePrices = betaZodTool({
+  const oraclePrices = tool({
     name: "get_oracle_prices",
     description: "Every oracle answer for one asset with its age in seconds, plus the median. Answers older than 900s are stale and ignored by the policy.",
     inputSchema: z.object({ asset: Symbol_ }),
@@ -122,7 +134,7 @@ function tools(chain: Chain, d: Deployed, world: WorldState, exec: Executor, sin
     },
   });
 
-  const poolState = betaZodTool({
+  const poolState = tool({
     name: "get_pool_state",
     description: "Exit pool for one asset: reserves, the asset's share of the pool (0.5 = balanced), and live exit quotes at 1k, 10k and 50k units.",
     inputSchema: z.object({ asset: Symbol_ }),
@@ -154,7 +166,7 @@ function tools(chain: Chain, d: Deployed, world: WorldState, exec: Executor, sin
     },
   });
 
-  const yieldState = betaZodTool({
+  const yieldState = tool({
     name: "get_yield_state",
     description: "Yield reserve for one asset: APR, utilization (above ~97% withdrawals start failing), free liquidity, and how much the account has supplied.",
     inputSchema: z.object({ asset: Symbol_ }),
@@ -166,7 +178,7 @@ function tools(chain: Chain, d: Deployed, world: WorldState, exec: Executor, sin
     },
   });
 
-  const policy = betaZodTool({
+  const policy = tool({
     name: "get_policy",
     description: "The on-chain limits the owner set when hiring you (enforced by the chain, not by you), and today's usage.",
     inputSchema: z.object({}),
@@ -176,7 +188,7 @@ function tools(chain: Chain, d: Deployed, world: WorldState, exec: Executor, sin
     },
   });
 
-  const simulate = betaZodTool({
+  const simulate = tool({
     name: "simulate_plan",
     description:
       "Dry-runs each action's first chain call with your real signature, so the smart account and GuardPolicy run exactly as they would on submit. Nothing is sent.",
@@ -189,7 +201,7 @@ function tools(chain: Chain, d: Deployed, world: WorldState, exec: Executor, sin
     },
   });
 
-  const submit = betaZodTool({
+  const submit = tool({
     name: "submit_plan",
     description: "Submit your final plan. Call exactly once, as your last action.",
     inputSchema: Plan,
@@ -203,28 +215,47 @@ function tools(chain: Chain, d: Deployed, world: WorldState, exec: Executor, sin
   return [quoteSwap, oraclePrices, poolState, yieldState, policy, simulate, submit];
 }
 
+export interface ReasonerConfig {
+  provider: ModelProvider | null;
+  /** Model id for the chosen provider. */
+  model: string;
+  effort: "low" | "medium" | "high";
+  groqApiKey?: string;
+}
+
 export class Reasoner {
   private readonly client: Anthropic | null;
+  private readonly groq: GroqClient | null;
+  private readonly model: string;
+  private readonly effort: "low" | "medium" | "high";
 
   constructor(
     private readonly chain: Chain,
     private readonly d: Deployed,
-    private readonly model: string,
-    private readonly effort: "low" | "medium" | "high",
-    enabled: boolean,
+    cfg: ReasonerConfig,
   ) {
+    this.model = cfg.model;
+    this.effort = cfg.effort;
     // 45s ceiling per request: an AMBER decision that takes longer is stale.
-    this.client = enabled ? new Anthropic({ timeout: 45_000, maxRetries: 1 }) : null;
+    this.client = cfg.provider === "claude" ? new Anthropic({ timeout: 45_000, maxRetries: 1 }) : null;
+    this.groq = cfg.provider === "groq" && cfg.groqApiKey ? new GroqClient({ apiKey: cfg.groqApiKey, model: cfg.model, timeoutMs: 45_000 }) : null;
   }
 
   get available(): boolean {
-    return this.client !== null;
+    return this.client !== null || this.groq !== null;
+  }
+
+  /** "claude-opus-5-5" or "openai/gpt-oss-120b (Groq)", for the dashboard; null when no model is configured. */
+  get label(): string | null {
+    if (this.client) return this.model;
+    if (this.groq) return `${this.model} (Groq)`;
+    return null;
   }
 
   async decide(world: WorldState, exec: Executor, lessons: string[]): Promise<ReasonResult> {
     const t0 = Date.now();
-    if (!this.client) {
-      return { plan: null, failure: "Claude credentials not configured", toolCalls: [], model: null, ms: 0 };
+    if (!this.available) {
+      return { plan: null, failure: "no model configured", toolCalls: [], model: null, ms: 0 };
     }
     const sink: { plan: Plan | null; calls: string[] } = { plan: null, calls: [] };
     const snapshot = {
@@ -246,8 +277,10 @@ export class Reasoner {
       (lessons.length > 0 ? `Lessons from earlier incidents:\n- ${lessons.join("\n- ")}\n\n` : "") +
       "Decide and submit one plan.";
 
+    if (this.groq) return this.decideWithGroq(world, exec, user, sink, t0);
+    const client = this.client as Anthropic;
     try {
-      const final = await this.client.beta.messages.toolRunner({
+      const final = await client.beta.messages.toolRunner({
         model: this.model,
         max_tokens: 16_000,
         max_iterations: 10,
@@ -255,7 +288,7 @@ export class Reasoner {
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
         system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
-        tools: tools(this.chain, this.d, world, exec, sink),
+        tools: tools(this.chain, this.d, world, exec, sink).map((t) => betaZodTool(t)),
         messages: [{ role: "user", content: user }],
       });
       if (final.stop_reason === "refusal") {
@@ -284,6 +317,29 @@ export class Reasoner {
     }
   }
 
+  /** The same AMBER decision on Groq: identical tools, prompt and plan schema. */
+  private async decideWithGroq(world: WorldState, exec: Executor, user: string, sink: { plan: Plan | null; calls: string[] }, t0: number): Promise<ReasonResult> {
+    const groq = this.groq as GroqClient;
+    try {
+      const r = await groq.runTools({
+        system: SYSTEM,
+        user,
+        tools: tools(this.chain, this.d, world, exec, sink),
+        maxIterations: 10,
+        stopAfter: "submit_plan",
+      });
+      if (!sink.plan) {
+        return { plan: null, failure: `no plan submitted (stop: ${r.stop})`, toolCalls: sink.calls, model: r.model, ms: Date.now() - t0 };
+      }
+      const plan = Plan.parse(sink.plan);
+      return { plan, failure: null, toolCalls: sink.calls, model: r.model, ms: Date.now() - t0 };
+    } catch (e) {
+      log.warn({ err: String(e) }, "reason step failed (Groq)");
+      const msg = e instanceof GroqError ? e.message : String(e instanceof Error ? e.message : e);
+      return { plan: null, failure: msg, toolCalls: sink.calls, model: this.model, ms: Date.now() - t0 };
+    }
+  }
+
   /**
    * After a deterministic RED exit: a short plain-English account for the
    * owner. Runs in the background; the exit never waits for it.
@@ -292,6 +348,18 @@ export class Reasoner {
     const fallback =
       `${context.asset} hit risk ${context.score} (${context.reasons.slice(0, 2).join("; ") || "multiple signals"}). ` +
       `Par exited without waiting: ${context.actions.join(", ") || "no action was possible"}. ${context.outcome}`;
+    const system =
+      "You explain an automatic treasury action to a small-business owner after it happened. Two or three short sentences. " +
+      "Use only the facts given. No jargon, no hedging, no advice.";
+    if (this.groq) {
+      try {
+        const text = (await this.groq.complete(system, JSON.stringify(context), 400)).trim();
+        return text.length > 0 ? text : fallback;
+      } catch (e) {
+        log.warn({ err: String(e) }, "explain failed (Groq); using template");
+        return fallback;
+      }
+    }
     if (!this.client) return fallback;
     try {
       const msg = await this.client.beta.messages.create({
@@ -300,9 +368,7 @@ export class Reasoner {
         output_config: { effort: "low" },
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
-        system:
-          "You explain an automatic treasury action to a small-business owner after it happened. Two or three short sentences. " +
-          "Use only the facts given. No jargon, no hedging, no advice.",
+        system,
         messages: [{ role: "user", content: JSON.stringify(context) }],
       });
       if (msg.stop_reason === "refusal") return fallback;

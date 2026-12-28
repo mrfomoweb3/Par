@@ -2,7 +2,7 @@
  * The agent loop as a LangGraph state graph, one run per tick:
  *
  *   observe → score → route ─┬─ GREEN / paused / revoked → END
- *                            ├─ AMBER → reason (Claude) ─┐
+ *                            ├─ AMBER → reason (Claude or Groq) ─┐
  *                            └─ RED   → reflex_exit ─────┴→ precheck → act → reflect → END
  *
  * RED never touches the model. AMBER asks the model at most once per

@@ -35,9 +35,9 @@ Soroban smart contracts; OpenZeppelin smart accounts with context rules and a cu
 ## Honest labels
 
 - On testnet the stablecoins, pools and all four oracles are mocks we deployed so a depeg can be staged, and the dashboard labels them as such. The mainnet tab reads real Reflector prices and never signs.
-- Without an Anthropic API key, the AMBER planning step uses a labelled rule-based fallback. The RED reflex and every on-chain limit work the same either way.
+- The AMBER planning step uses Claude or Groq when a key is set, otherwise a labelled rule-based fallback; the dashboard shows which. The RED reflex and every on-chain limit work the same either way.
 - In the video, waits are sped up and labelled with the speed.
 
 ## Built with
 
-Rust/Soroban (GuardPolicy, journal, stable pool, yield vault, mock SEP-40 oracles), TypeScript (a LangGraph agent with a Fastify API and live stream, hosted on Railway), Next.js 16 (dashboard and passkey onboarding, hosted on Vercel).
+Rust/Soroban (GuardPolicy, journal, stable pool, yield vault, mock SEP-40 oracles), TypeScript (a LangGraph agent with a Fastify API and live stream, hosted on Railway; Claude or Groq for AMBER planning), Next.js 16 (dashboard and passkey onboarding, hosted on Vercel).

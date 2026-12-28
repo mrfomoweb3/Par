@@ -6,7 +6,7 @@ import { startApi } from "./api.js";
 import { configureIdle, onWake, pace } from "./activity.js";
 import { runAttack } from "./attack.js";
 import { Bus } from "./bus.js";
-import { hasClaudeCredentials, loadEnv } from "./env.js";
+import { loadEnv, resolveProvider } from "./env.js";
 import { Executor } from "./executor.js";
 import { buildGraph } from "./graph.js";
 import { Incidents } from "./incidents.js";
@@ -60,8 +60,11 @@ async function main(): Promise<void> {
   const d = tryLoadDeployed(root);
   const deployedFile = parseEnvFile(resolve(root, ".env.deployed"));
   const chain = new Chain();
-  const claude = hasClaudeCredentials();
-  if (!claude) log.warn("No Claude credentials: AMBER decisions use the labelled rule-based fallback");
+  const provider = resolveProvider(env);
+  const modelId = provider === "groq" ? env.GROQ_MODEL : env.PAR_MODEL;
+  const modelLabel = provider === "claude" ? env.PAR_MODEL : provider === "groq" ? `${env.GROQ_MODEL} (Groq)` : null;
+  if (!provider) log.warn("No model configured (Claude credentials or GROQ_API_KEY): AMBER decisions use the labelled rule-based fallback");
+  else log.info({ provider, model: modelId }, "AMBER decisions use a model");
 
   let sim: MarketSim | null = null;
   if (env.AGENT_MODE === "live" && d && env.ADMIN_SECRET_KEY && env.MM_SECRET_KEY && env.DEMO_CONTROLS) {
@@ -93,7 +96,7 @@ async function main(): Promise<void> {
       account,
       observer: new Observer(chain, deployed, account, rules),
       executor,
-      reasoner: new Reasoner(chain, deployed, env.PAR_MODEL, env.PAR_REASON_EFFORT, claude),
+      reasoner: new Reasoner(chain, deployed, { provider, model: modelId, effort: env.PAR_REASON_EFFORT, groqApiKey: env.GROQ_API_KEY }),
       lessons,
       incidents: new Incidents(),
       store,
@@ -133,7 +136,7 @@ async function main(): Promise<void> {
         void loop();
       }
     });
-    log.info({ account, rules: Object.keys(rules).length, claude, memory: lessons.backend, store: store.kind }, "live loop started (testnet)");
+    log.info({ account, rules: Object.keys(rules).length, provider, memory: lessons.backend, store: store.kind }, "live loop started (testnet)");
     return {
       account,
       rules,
@@ -184,7 +187,9 @@ async function main(): Promise<void> {
       mode: env.AGENT_MODE,
       network: "testnet",
       account: live?.account ?? null,
-      claude: claude ? env.PAR_MODEL : null,
+      // `model` names whichever provider plans AMBER; `claude` is kept for older dashboards.
+      model: modelLabel,
+      claude: modelLabel,
       store: store.kind,
       memory: env.MEM0_API_KEY ? "mem0" : store.kind,
       feeder: Boolean(sim) && env.FEEDER,

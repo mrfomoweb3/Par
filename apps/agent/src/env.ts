@@ -22,6 +22,12 @@ export const EnvSchema = z.object({
   MEM0_API_KEY: z.string().min(1).optional(),
   /** Claude model for the AMBER `reason` step and post-exit explanations. */
   PAR_MODEL: z.string().default("claude-opus-5-5"),
+  /** Which model provider plans AMBER: auto = Claude if credentials exist, else Groq if GROQ_API_KEY is set. */
+  PAR_PROVIDER: z.enum(["auto", "claude", "groq"]).default("auto"),
+  /** Optional: Groq API key, an alternative to Claude for AMBER and explanations. */
+  GROQ_API_KEY: z.string().min(1).optional(),
+  /** Groq model (must support tool calling). */
+  GROQ_MODEL: z.string().default("openai/gpt-oss-120b"),
   /** Effort for the AMBER decision (latency-sensitive). */
   PAR_REASON_EFFORT: z.enum(["low", "medium", "high"]).default("low"),
   /** Agent's ed25519 key (signs for the smart account via its context rules). */
@@ -68,4 +74,12 @@ export function loadEnv(): Env {
 /** True when Claude credentials are available (API key, token, or an `ant` profile). */
 export function hasClaudeCredentials(): boolean {
   return Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.ANTHROPIC_PROFILE);
+}
+
+/** The provider that plans AMBER decisions, or null for the labelled rule-based fallback. */
+export function resolveProvider(env: Pick<Env, "PAR_PROVIDER" | "GROQ_API_KEY">, claudeCreds = hasClaudeCredentials()): "claude" | "groq" | null {
+  const groq = Boolean(env.GROQ_API_KEY);
+  if (env.PAR_PROVIDER === "claude") return claudeCreds ? "claude" : null;
+  if (env.PAR_PROVIDER === "groq") return groq ? "groq" : null;
+  return claudeCreds ? "claude" : groq ? "groq" : null;
 }

@@ -62,7 +62,7 @@ Par removes that trade-off. The agent acts on its own, and the account itself re
 Every ~6 seconds the agent reads four oracles, each pool's balance and real exit price, yield utilization and its own permissions, and scores each asset 0–100:
 
 - **GREEN (< 30):** nothing to do.
-- **AMBER (30–69):** the early signals disagree (one oracle leads, a pool starts to skew). Claude looks at quotes, oracle prices and pool depth through tools, simulates a plan and submits it. If no model is configured, a labelled rule-based fallback decides.
+- **AMBER (30–69):** the early signals disagree (one oracle leads, a pool starts to skew). A model (Claude, or Groq as an alternative) looks at quotes, oracle prices and pool depth through tools, simulates a plan and submits it. If no model is configured, a labelled rule-based fallback decides.
 - **RED (≥ 70):** a deterministic reflex exits at once, with no model call. A depeg in progress never waits on an LLM.
 
 Every action is first run as an **enforced simulation**, the same `__check_auth` the ledger will run. If the policy refuses a trade (say the pool is priced far below the oracles, which is what a manipulated pool looks like), the agent holds and says why. Each decision is written to an on-chain journal with a hash of the plan.
@@ -132,11 +132,11 @@ The hosted agent watches one account at a time, so the latest hire takes it over
 
 ```bash
 pnpm install
-pnpm test                 # 33 TypeScript tests: risk math, StableSwap, error decoding, reflex, counterfactual
+pnpm test                 # 39 TypeScript tests: risk math, StableSwap, error decoding, reflex, counterfactual, Groq tool loop
 cargo test --workspace    # 52 contract tests, 32 of them for GuardPolicy (including end to end through a real smart account)
 ```
 
-Passing looks like `Tests 22 passed` (shared) and `Tests 11 passed` (agent), and `test result: ok` for every contract crate. [CI](.github/workflows/ci.yml) runs both, plus clippy and typechecks, on every push.
+Passing looks like `Tests 22 passed` (shared) and `Tests 17 passed` (agent), and `test result: ok` for every contract crate. [CI](.github/workflows/ci.yml) runs both, plus clippy and typechecks, on every push.
 
 ### More checks without keys
 
@@ -174,7 +174,7 @@ Passing looks like `Tests 22 passed` (shared) and `Tests 11 passed` (agent), and
 | Yield vault (standing in for Blend) | Mainnet shadow: live Reflector prices for real stablecoins |
 | Chaos scenarios (depeg, outage, bank run) | The agent's decisions: nothing in the agent knows a scenario is running |
 
-The hosted agent runs without an Anthropic API key, so its AMBER step shows the labelled rule-based fallback. Set `ANTHROPIC_API_KEY` to have Claude plan AMBER decisions. RED never needs a model.
+The **What the agent is thinking** panel names the model planning AMBER decisions (Claude, or a Groq model), or says "rule-based fallback" when none is configured. Set `ANTHROPIC_API_KEY` or `GROQ_API_KEY` to use a model. RED never needs one.
 
 ## Architecture
 
@@ -189,7 +189,7 @@ graph LR
   Account -->|"deposit, withdraw"| Vault["YieldVault"]
   Account -->|"plan hash"| Journal["Journal"]
   Agent -->|"read prices"| Oracles["4 SEP-40 oracles (testnet mocks)"]
-  Agent -.->|"AMBER plan (optional)"| Claude["Claude API"]
+  Agent -.->|"AMBER plan (optional)"| Claude["Claude API or Groq"]
   Agent -.->|"read-only"| Reflector["Reflector (mainnet)"]
   Agent -->|"incidents, lessons"| Store["Postgres or in-memory, Mem0"]
 ```
@@ -211,8 +211,8 @@ flowchart TD
   B --> C["score each asset 0-100"]
   C --> D{"worst band?"}
   D -->|"GREEN, paused or revoked"| E["hold, keep watching"]
-  D -->|"AMBER 30-69"| F{"Claude configured?"}
-  F -->|"yes"| G["Claude plans with tools"]
+  D -->|"AMBER 30-69"| F{"model configured?"}
+  F -->|"yes"| G["Claude or Groq plans with tools"]
   F -->|"no"| H["rule-based fallback"]
   D -->|"RED 70+"| I["reflex exit, no model call"]
   G --> J["precheck: enforced simulation of __check_auth"]
@@ -230,7 +230,7 @@ flowchart TD
 |---|---|
 | Frontend | Next.js 16.5, React 19.3, Tailwind CSS 4, lucide-react, Satoshi |
 | Agent and API | TypeScript 6, LangGraph.js 1.8, Fastify 5, Zod 4, pino |
-| AI | Anthropic SDK (Claude Opus 5.5 by default, optional), Mem0 (optional) |
+| AI | Anthropic SDK (Claude Opus 5.5 by default) or Groq (`openai/gpt-oss-120b` by default), both optional; Mem0 (optional) |
 | Blockchain | Soroban (Rust, soroban-sdk 28), OpenZeppelin `stellar-accounts` 0.8, Smart Account Kit 0.11.1, `@stellar/stellar-sdk` 17, Stellar CLI 26 |
 | Data | Postgres (optional), in-memory by default |
 | Infra | Vercel (web), Railway (agent, Docker), Fly.io and Docker Compose configs |
@@ -244,7 +244,7 @@ Pinned versions, and the API details checked against source: [VERSIONS.md](VERSI
 
 - Node ≥ 22.12 and pnpm 10
 - Rust with the `wasm32v1-none` target, and the Stellar CLI (only to build or deploy contracts)
-- Optional: an Anthropic API key (or `ant auth login`), Postgres, a Mem0 key
+- Optional: an Anthropic API key (or `ant auth login`) or a Groq API key, Postgres, a Mem0 key
 
 ### Installation
 
@@ -267,8 +267,11 @@ cp .env.example .env
 | `ADMIN_SECRET_KEY` | mock oracles, mints, vault admin (testnet only) | for chaos and the faucet |
 | `MM_SECRET_KEY` | market maker for pools and chaos (testnet only) | for chaos |
 | `ATTACKER_PUBLIC_KEY` | the outside wallet in the attack demo | for attacks |
-| `ANTHROPIC_API_KEY` | Claude for AMBER decisions | no, rule-based fallback without it |
+| `ANTHROPIC_API_KEY` | Claude for AMBER decisions | no, rule-based fallback without a model |
 | `PAR_MODEL`, `PAR_REASON_EFFORT` | Claude model and effort | no, default `claude-opus-5-5`, `low` |
+| `GROQ_API_KEY` | Groq for AMBER decisions, used when no Claude credentials are set | no |
+| `GROQ_MODEL` | Groq model; must support tool calling | no, default `openai/gpt-oss-120b` |
+| `PAR_PROVIDER` | `auto` (Claude, else Groq), `claude` or `groq` | no, default `auto` |
 | `DATABASE_URL` | Postgres for incident history | no, in-memory without it |
 | `MEM0_API_KEY` | long-term lessons | no |
 | `PORT`, `TICK_MS`, `LOG_LEVEL` | API port, tick interval, log level | no, defaults `8787`, `6000`, `info` |
@@ -395,5 +398,5 @@ MIT. See [LICENSE](LICENSE).
 - Built by [@mrfomoweb3](https://github.com/mrfomoweb3) for **Stellar Hacks: Full Orbit**, run by the Stellar Hacks team for the Stellar Development Foundation.
 - [OpenZeppelin Stellar contracts](https://github.com/OpenZeppelin/stellar-contracts) (`stellar-accounts`) for smart accounts and policies, and Smart Account Kit for passkey accounts in the browser.
 - [Reflector](https://reflector.network) for the mainnet oracle used in shadow mode.
-- Anthropic Claude, LangGraph.js, Next.js, Fastify and the Stellar SDK.
+- Anthropic Claude, Groq, LangGraph.js, Next.js, Fastify and the Stellar SDK.
 - Hero photo from [Unsplash](https://unsplash.com/photos/g1Kr4Ozfoac). Satoshi typeface by the Indian Type Foundry ([license](apps/web/src/fonts/Satoshi-LICENSE.txt)).

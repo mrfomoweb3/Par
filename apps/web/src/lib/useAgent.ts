@@ -15,6 +15,8 @@ export interface ScenarioStatus {
 export interface AgentInfo {
   mode: "live" | "shadow";
   account: string | null;
+  /** The model planning AMBER decisions, e.g. "claude-opus-5-5" or "openai/gpt-oss-120b (Groq)"; null = rule-based fallback. */
+  model?: string | null;
   claude: string | null;
   store: string;
   memory: string;
