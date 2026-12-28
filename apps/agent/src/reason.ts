@@ -320,12 +320,30 @@ export class Reasoner {
   /** The same AMBER decision on Groq: identical tools, prompt and plan schema. */
   private async decideWithGroq(world: WorldState, exec: Executor, user: string, sink: { plan: Plan | null; calls: string[] }, t0: number): Promise<ReasonResult> {
     const groq = this.groq as GroqClient;
+    const defs = tools(this.chain, this.d, world, exec, sink);
     try {
+      // Groq's free tier allows ~8k tokens a minute, and every round resends the conversation.
+      // Read the AMBER asset's oracles, pool and the policy up front so the model needs only
+      // quote → simulate → submit (about three rounds instead of seven).
+      const worst = world.worst?.symbol;
+      const prefetch: string[] = [];
+      for (const [name, input] of [
+        ["get_policy", {}],
+        ...(worst ? ([["get_oracle_prices", { asset: worst }], ["get_pool_state", { asset: worst }]] as const) : []),
+      ] as [string, Record<string, unknown>][]) {
+        const t = defs.find((d) => d.name === name);
+        if (!t) continue;
+        const out = await t.run(t.inputSchema.parse(input)).catch((e: unknown) => `error: ${String(e)}`);
+        prefetch.push(`${name}(${JSON.stringify(input)}) → ${out}`);
+      }
+      const userWithFacts =
+        user +
+        (prefetch.length > 0 ? `\n\nAlready fetched for you (do not call these again):\n${prefetch.join("\n")}\n\nNext: quote_swap if you want to sell, simulate_plan, then submit_plan.` : "");
       const r = await groq.runTools({
         system: SYSTEM,
-        user,
-        tools: tools(this.chain, this.d, world, exec, sink),
-        maxIterations: 10,
+        user: userWithFacts,
+        tools: defs,
+        maxIterations: 6,
         stopAfter: "submit_plan",
       });
       if (!sink.plan) {

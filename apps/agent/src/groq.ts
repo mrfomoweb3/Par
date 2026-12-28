@@ -24,7 +24,7 @@ export class GroqError extends Error {
 }
 
 /** Longest wait we accept on a 429 before giving up (the whole AMBER decision has 45 s). */
-const MAX_RETRY_WAIT_S = 12;
+const MAX_RETRY_WAIT_S = 16;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 interface ToolCall {
@@ -106,10 +106,10 @@ export class GroqClient {
       const detail = String(err.message ?? err.code ?? "").slice(0, 300);
       if (r.status === 401) throw new GroqError("Groq rejected the API key", detail);
       if (r.status === 429) {
-        // Groq says how long to wait; retry twice if that fits in the decision's budget.
+        // Groq says how long to wait; retry once if that is short (free-tier TPM windows ask for ~10-16 s).
         const header = r.headers.get("retry-after");
         const wait = header === null ? NaN : Number(header);
-        if (attempt < 2 && Number.isFinite(wait) && wait >= 0 && wait <= MAX_RETRY_WAIT_S) {
+        if (attempt < 1 && Number.isFinite(wait) && wait >= 0 && wait <= MAX_RETRY_WAIT_S) {
           await sleep(wait * 1000 + 250);
           return this.chat(body, attempt + 1);
         }
